@@ -18,9 +18,10 @@ const userSchema = new mongoose.Schema(
     companySize: { type: String, default: '' },
     role: {
       type: String,
-      enum: ['super_admin', 'brand_manager', 'analyst', 'influencer'],
-      default: 'brand_manager',
+      enum: ['owner', 'admin', 'manager', 'analyst', 'viewer'],
+      default: 'owner',
     },
+    brandId: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }, // points to owner user
     isEmailVerified: { type: Boolean, default: false },
     lastLogin: { type: Date, default: Date.now },
     resetPasswordToken: { type: String, default: null },
@@ -35,6 +36,10 @@ userSchema.pre('save', function (next) {
     this.brandName = this.companyName;
   } else if (this.brandName && !this.companyName) {
     this.companyName = this.brandName;
+  }
+  // If user is owner, set brandId to self
+  if (this.role === 'owner' && !this.brandId) {
+    this.brandId = this._id;
   }
   next();
 });

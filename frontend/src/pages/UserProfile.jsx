@@ -10,11 +10,11 @@ import { useToast } from '../contexts/ToastContext';
 export const UserProfile = () => {
   const { user, updateProfile } = useAuth();
   const { success } = useToast();
-  const [activeTab, setActiveTab] = useState('brand'); // 'brand' | 'team' | 'api' | 'notifications'
+  const [activeTab, setActiveTab] = useState('brand'); // 'brand' | 'team' | 'notifications'
 
-  const [name, setName] = useState(user?.name || 'Alex Rivera');
-  const [email, setEmail] = useState(user?.email || 'alex.rivera@lumina.io');
-  const [brandName, setBrandName] = useState(user?.brandName || 'Lumina Tech');
+  const [name, setName] = useState(user?.name || '');
+  const [email, setEmail] = useState(user?.email || '');
+  const [brandName, setBrandName] = useState(user?.brandName || '');
 
   const handleSaveProfile = async (e) => {
     e.preventDefault();
@@ -25,7 +25,6 @@ export const UserProfile = () => {
   const tabs = [
     { id: 'brand', label: 'Brand Profile', icon: Building },
     { id: 'team', label: 'Team Members', icon: User },
-    { id: 'api', label: 'API Keys & Webhooks', icon: Key },
     { id: 'notifications', label: 'Notifications', icon: Bell },
   ];
 
@@ -103,54 +102,11 @@ export const UserProfile = () => {
             </Button>
           </div>
 
-          <div className="space-y-3 font-mono text-xs">
-            <div className="flex items-center justify-between p-4 rounded-xl bg-surface-container-high/60 border border-outline/10">
-              <div className="flex items-center gap-3">
-                <Avatar name="Alex Rivera" size="sm" />
-                <div>
-                  <p className="font-bold text-on-surface">Alex Rivera (You)</p>
-                  <p className="text-[10px] text-on-surface-variant">alex.rivera@lumina.io</p>
-                </div>
-              </div>
-              <Badge variant="tertiary">Super Admin</Badge>
-            </div>
-
-            <div className="flex items-center justify-between p-4 rounded-xl bg-surface-container-high/60 border border-outline/10">
-              <div className="flex items-center gap-3">
-                <Avatar name="Sarah Jenkins" size="sm" />
-                <div>
-                  <p className="font-bold text-on-surface">Sarah Jenkins</p>
-                  <p className="text-[10px] text-on-surface-variant">sarah@lumina.io</p>
-                </div>
-              </div>
-              <div className="flex items-center gap-3">
-                <Badge variant="primary">Brand Manager</Badge>
-                <button className="text-on-surface-variant hover:text-error"><Trash2 className="w-4 h-4" /></button>
-              </div>
-            </div>
-          </div>
+          <TeamMembers />
         </div>
       )}
 
-      {/* Tab 3: API Keys */}
-      {activeTab === 'api' && (
-        <div className="glass-card rounded-2xl p-6 sm:p-8 border border-outline/20 space-y-6 max-w-4xl">
-          <div>
-            <h3 className="font-bold text-lg text-on-surface">Production API Tokens</h3>
-            <p className="text-xs text-on-surface-variant font-mono">Use API keys to query Lumina Creator AI endpoints programmatically</p>
-          </div>
 
-          <div className="p-4 rounded-xl bg-surface-container-high/60 border border-outline/10 font-mono text-xs space-y-2">
-            <span className="text-on-surface-variant text-[10px] uppercase">Secret Live Key</span>
-            <div className="flex items-center justify-between bg-surface-container-lowest p-3 rounded-lg border border-outline/20">
-              <span className="text-primary font-bold">lumina_live_984f1a23e987b46d0a</span>
-              <button onClick={() => success('API Token copied to clipboard!')} className="text-on-surface-variant hover:text-primary">
-                <Copy className="w-4 h-4" />
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
 
       {/* Tab 4: Notifications */}
       {activeTab === 'notifications' && (

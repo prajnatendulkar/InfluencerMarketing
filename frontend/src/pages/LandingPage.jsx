@@ -13,10 +13,16 @@ import {
 } from 'lucide-react';
 import { Button } from '../components/common/Button';
 import { Footer } from '../components/layout/Footer';
-import { MOCK_INFLUENCERS } from '../constants/mockData';
+import { influencerService } from '../services/influencerService';
 import { MatchScorePill } from '../components/common/MatchScorePill';
 
 export const LandingPage = () => {
+  const [influencers, setInfluencers] = React.useState([]);
+  React.useEffect(() => {
+    influencerService.getInfluencers()
+      .then(setInfluencers)
+      .catch(() => setInfluencers([]));
+  }, []);
   return (
     <div className="min-h-screen bg-surface text-on-surface flex flex-col selection:bg-primary/20">
       {/* Header / Navbar */}
@@ -116,7 +122,7 @@ export const LandingPage = () => {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            {MOCK_INFLUENCERS.slice(0, 3).map((inf) => (
+            {influencers && influencers.slice(0, 3).map((inf) => (
               <div key={inf.id} className="glass-card rounded-2xl p-5 border border-outline/20 flex flex-col justify-between">
                 <div>
                   <div className="flex items-center justify-between mb-4">

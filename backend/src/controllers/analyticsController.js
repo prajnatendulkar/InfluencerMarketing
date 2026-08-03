@@ -31,15 +31,9 @@ export const getPlatformAnalytics = async (req, res, next) => {
 
 export const getAdminStats = async (req, res, next) => {
   try {
-    const users = [
-      { id: 'u1', name: 'Alex Rivera', email: 'alex@lumina.io', role: 'Super Admin', status: 'Active', lastActive: 'Just now' },
-      { id: 'u2', name: 'Sarah Jenkins', email: 'sarah@lumina.io', role: 'Brand Manager', status: 'Active', lastActive: '2 hrs ago' },
-      { id: 'u3', name: 'Devon Vance', email: 'devon@lumina.io', role: 'Data Analyst', status: 'Active', lastActive: '1 day ago' },
-    ];
-    const logs = [
-      { id: 'l1', user: 'Alex Rivera', action: 'CAMPAIGN_LAUNCH', details: 'Launched Q3 Lumina Pro Campaign', time: '10 mins ago', ip: '192.168.1.1' },
-      { id: 'l2', user: 'Sarah Jenkins', action: 'CREATOR_MATCH', details: 'Exported creator shortlist (14 items)', time: '1 hr ago', ip: '192.168.1.45' },
-    ];
+    // Fetch real users and audit logs from the database
+    const users = await User.find({}).select('-password');
+    const logs = await AuditLog.find({}).sort({ timestamp: -1 });
     res.status(200).json(new ApiResponse(200, { users, logs }, 'Admin directory & audit logs retrieved'));
   } catch (error) {
     next(error);

@@ -1,5 +1,5 @@
 import api from './api';
-import { MOCK_CAMPAIGNS, MOCK_DASHBOARD_METRICS } from '../constants/mockData';
+
 
 export const campaignService = {
   async getDashboardMetrics() {
@@ -7,7 +7,8 @@ export const campaignService = {
       const response = await api.get('/campaigns/metrics');
       return response.data;
     } catch (e) {
-      return MOCK_DASHBOARD_METRICS;
+      // If API call fails, return empty object
+      return {};
     }
   },
 
@@ -16,7 +17,8 @@ export const campaignService = {
       const response = await api.get('/campaigns');
       return response.data;
     } catch (e) {
-      return MOCK_CAMPAIGNS;
+      // If API call fails, return empty array
+      return [];
     }
   },
 
@@ -25,7 +27,8 @@ export const campaignService = {
       const response = await api.get(`/campaigns/${id}`);
       return response.data;
     } catch (e) {
-      return MOCK_CAMPAIGNS.find((c) => c.id === id) || MOCK_CAMPAIGNS[0];
+      // If API call fails, return null
+      return null;
     }
   },
 
@@ -49,8 +52,8 @@ export const campaignService = {
         creatorsCount: data.selectedCreators?.length || 5,
         progress: 10,
       };
-      MOCK_CAMPAIGNS.unshift(newCmp);
-      return newCmp;
+      // If API call fails, propagate error or return null
+      return null;
     }
   },
 };
