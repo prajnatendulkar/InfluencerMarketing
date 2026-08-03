@@ -1,10 +1,24 @@
 <!DOCTYPE html>
-<html lang="en" class="dark">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/vite.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>InfluxAI | AI-Driven Influencer Marketing & Analytics</title>
+
+    <!-- Anti-FOUC Theme Initialization: Defaults to Light Mode for first-time visitors -->
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem('influxai_theme');
+          var theme = (saved === 'dark' || saved === 'light') ? saved : 'light';
+          document.documentElement.classList.add(theme);
+          document.documentElement.classList.remove(theme === 'dark' ? 'light' : 'dark');
+        } catch (e) {
+          document.documentElement.classList.add('light');
+        }
+      })();
+    </script>
 
     <!-- Google Fonts: Inter & JetBrains Mono -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />

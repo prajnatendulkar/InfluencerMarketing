@@ -1,26 +1,24 @@
 export const THEME_TOKENS = {
-  colors: {
-    surface: '#0b1326',
-    surfaceDim: '#0b1326',
-    surfaceBright: '#31394d',
-    surfaceLowest: '#060e20',
-    surfaceLow: '#131b2e',
-    surfaceContainer: '#171f33',
-    surfaceHigh: '#222a3d',
-    surfaceHighest: '#2d3449',
-    onSurface: '#dae2fd',
-    onSurfaceVariant: '#c7c4d7',
-    primary: '#c0c1ff',
-    primaryContainer: '#8083ff',
-    secondary: '#4cd7f6',
-    secondaryContainer: '#03b5d3',
-    tertiary: '#4edea3',
-    tertiaryContainer: '#00885d',
-    error: '#ffb4ab',
-    errorContainer: '#93000a',
-  },
   fonts: {
     primary: 'Inter, sans-serif',
     mono: 'JetBrains Mono, monospace',
   },
+};
+
+export const getChartColors = (theme = 'dark') => {
+  const isLight = theme === 'light';
+  return {
+    grid: isLight ? '#e2e8f0' : 'rgba(255, 255, 255, 0.08)',
+    text: isLight ? '#64748b' : '#908fa0',
+    tooltipBg: isLight ? '#ffffff' : '#171f33',
+    tooltipBorder: isLight ? '#cbd5e1' : '#464554',
+    tooltipText: isLight ? '#0f172a' : '#dae2fd',
+    primary: isLight ? '#4f46e5' : '#c0c1ff',
+    secondary: isLight ? '#0284c7' : '#4cd7f6',
+    tertiary: isLight ? '#10b981' : '#4edea3',
+    error: isLight ? '#e11d48' : '#ffb4ab',
+    palette: isLight
+      ? ['#4f46e5', '#0284c7', '#10b981', '#f59e0b', '#ec4899']
+      : ['#c0c1ff', '#4cd7f6', '#4edea3', '#ffb4ab', '#e1e0ff'],
+  };
 };

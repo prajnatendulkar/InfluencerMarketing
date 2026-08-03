@@ -22,7 +22,7 @@ export const Button = ({
     ghost: 'text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high active:scale-[0.98]',
     danger: 'bg-error text-error-on hover:bg-error/90 active:scale-[0.98]',
     tertiary: 'bg-tertiary text-tertiary-on hover:bg-tertiary/90 active:scale-[0.98]',
-    glass: 'bg-surface-container/60 backdrop-blur-md border border-white/10 text-on-surface hover:bg-surface-container-high hover:border-primary/40 active:scale-[0.98]',
+    glass: 'bg-surface-container/60 backdrop-blur-md border border-outline/20 text-on-surface hover:bg-surface-container-high hover:border-primary/40 active:scale-[0.98]',
   };
 
   const sizes = {
