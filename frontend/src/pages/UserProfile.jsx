@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
-import { User, Building, Key, Bell, Shield, Copy, Plus, Trash2 } from 'lucide-react';
+import InviteMemberModal from '../components/team/InviteMemberModal';
+import { User, Building, Bell, Plus } from 'lucide-react';
+import { TeamMembers } from '../components/team/TeamMembers';
 import { Input } from '../components/common/Input';
 import { Button } from '../components/common/Button';
 import { Avatar } from '../components/common/Avatar';
@@ -11,6 +13,8 @@ export const UserProfile = () => {
   const { user, updateProfile } = useAuth();
   const { success } = useToast();
   const [activeTab, setActiveTab] = useState('brand'); // 'brand' | 'team' | 'notifications'
+  const [showInviteModal, setShowInviteModal] = useState(false);
+  const [teamKey, setTeamKey] = useState(0);
 
   const [name, setName] = useState(user?.name || '');
   const [email, setEmail] = useState(user?.email || '');
@@ -90,21 +94,31 @@ export const UserProfile = () => {
       )}
 
       {/* Tab 2: Team Members */}
-      {activeTab === 'team' && (
-        <div className="glass-card rounded-2xl p-6 sm:p-8 border border-outline/20 space-y-6 max-w-4xl">
-          <div className="flex items-center justify-between">
-            <div>
-              <h3 className="font-bold text-lg text-on-surface">Team Access Management</h3>
-              <p className="text-xs text-on-surface-variant font-mono">Manage team seats and permissions</p>
+        {activeTab === 'team' && (
+          <div className="glass-card rounded-2xl p-6 sm:p-8 border border-outline/20 space-y-6 max-w-4xl">
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="font-bold text-lg text-on-surface">Team Access Management</h3>
+                <p className="text-xs text-on-surface-variant font-mono">Manage team seats and permissions</p>
+              </div>
+              <Button variant="primary" icon={Plus} onClick={() => setShowInviteModal(true)}>
+                Invite Member
+              </Button>
             </div>
-            <Button variant="primary" icon={Plus} onClick={() => success('Invitation link sent to new team member')}>
-              Invite Member
-            </Button>
-          </div>
 
-          <TeamMembers />
-        </div>
-      )}
+            <TeamMembers key={teamKey} />
+            {showInviteModal && (
+              <InviteMemberModal
+                isOpen={showInviteModal}
+                onClose={() => setShowInviteModal(false)}
+                onSuccess={() => {
+                  setShowInviteModal(false);
+                  setTeamKey((k) => k + 1);
+                }}
+              />
+            )}
+          </div>
+        )}
 
 
 

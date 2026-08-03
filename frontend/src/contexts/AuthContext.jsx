@@ -113,6 +113,12 @@ export const AuthProvider = ({ children }) => {
     return updated;
   };
 
+  const setAuthSession = (userData, token) => {
+    setUser(userData);
+    localStorage.setItem('influxai_user', JSON.stringify(userData));
+    if (token) localStorage.setItem('influxai_token', token);
+  };
+
   return (
     <AuthContext.Provider
       value={{
@@ -125,6 +131,7 @@ export const AuthProvider = ({ children }) => {
         loginWithGoogleToken,
         completeBrandProfile,
         updateProfile,
+        setAuthSession,
       }}
     >
       {children}

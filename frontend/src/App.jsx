@@ -11,6 +11,7 @@ import { AuthLayout } from './layouts/AuthLayout';
 import { LandingPage } from './pages/LandingPage';
 import { AuthPage } from './pages/AuthPage';
 import { CompleteProfilePage } from './pages/CompleteProfilePage';
+import { AcceptInvitationPage } from './pages/AcceptInvitationPage';
 import { MainDashboard } from './pages/MainDashboard';
 import { InfluencerRecommendations } from './pages/InfluencerRecommendations';
 import { InfluencerDetails } from './pages/InfluencerDetails';
@@ -41,6 +42,7 @@ export function App() {
                   <Route path="/login" element={<AuthPage />} />
                   <Route path="/register" element={<AuthPage />} />
                   <Route path="/complete-profile" element={<CompleteProfilePage />} />
+                  <Route path="/accept-invite/:token" element={<AcceptInvitationPage />} />
                 </Route>
 
                 {/* Main Application Routes */}

@@ -6,6 +6,7 @@ import morgan from 'morgan';
 import rateLimit from 'express-rate-limit';
 
 import { connectDB } from './src/config/db.js';
+import { emailService } from './src/services/emailService.js';
 import apiRouter from './src/routes/index.js';
 import { errorHandler } from './src/middleware/errorMiddleware.js';
 
@@ -14,8 +15,9 @@ dotenv.config();
 const app = express();
 const PORT = process.env.PORT || 5000;
 
-// Connect to MongoDB
+// Connect to MongoDB & Verify SMTP Connection
 connectDB();
+emailService.verifyConnection();
 
 // Security Middlewares
 app.use(helmet());
@@ -59,3 +61,4 @@ app.use(errorHandler);
 app.listen(PORT, () => {
   console.log(`[InfluxAI Backend] Server running in ${process.env.NODE_ENV || 'development'} mode on port ${PORT}`);
 });
+
