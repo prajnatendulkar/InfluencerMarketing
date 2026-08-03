@@ -1,0 +1,26 @@
+export const THEME_TOKENS = {
+  colors: {
+    surface: '#0b1326',
+    surfaceDim: '#0b1326',
+    surfaceBright: '#31394d',
+    surfaceLowest: '#060e20',
+    surfaceLow: '#131b2e',
+    surfaceContainer: '#171f33',
+    surfaceHigh: '#222a3d',
+    surfaceHighest: '#2d3449',
+    onSurface: '#dae2fd',
+    onSurfaceVariant: '#c7c4d7',
+    primary: '#c0c1ff',
+    primaryContainer: '#8083ff',
+    secondary: '#4cd7f6',
+    secondaryContainer: '#03b5d3',
+    tertiary: '#4edea3',
+    tertiaryContainer: '#00885d',
+    error: '#ffb4ab',
+    errorContainer: '#93000a',
+  },
+  fonts: {
+    primary: 'Inter, sans-serif',
+    mono: 'JetBrains Mono, monospace',
+  },
+};

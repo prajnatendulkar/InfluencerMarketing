@@ -1,0 +1,27 @@
+# Dependencies
+**/node_modules/
+node_modules/
+
+# Build outputs
+**/dist/
+dist/
+
+# Environment files
+**/.env
+.env
+.env.local
+.env.*.local
+
+# Logs
+*.log
+npm-debug.log*
+
+# OS & Editor Files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Uploads & Temporary Extracted Directories
+backend/uploads/
+design_assets/
