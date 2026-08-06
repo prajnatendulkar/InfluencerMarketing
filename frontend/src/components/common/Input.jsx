@@ -19,14 +19,18 @@ export const Input = forwardRef(
             ref={ref}
             className={`w-full px-3.5 py-2.5 text-sm rounded-lg input-etched ${
               Icon ? 'pl-9' : ''
-            } ${RightIcon ? 'pr-9' : ''} ${
+            } ${RightIcon || props.rightElement ? 'pr-10' : ''} ${
               error ? 'border-error focus:border-error focus:ring-error/20' : ''
             } ${className}`}
             {...props}
           />
-          {RightIcon && (
-            <div className="absolute right-3 text-on-surface-variant">
-              <RightIcon className="w-4 h-4" />
+          {(RightIcon || props.rightElement) && (
+            <div className="absolute right-3 text-on-surface-variant flex items-center">
+              {props.rightElement ? (
+                props.rightElement
+              ) : (
+                <RightIcon className="w-4 h-4" />
+              )}
             </div>
           )}
         </div>

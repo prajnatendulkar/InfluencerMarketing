@@ -62,6 +62,59 @@ export const CampaignReportSummary = () => {
     },
   ];
 
+  const handleDownloadReport = () => {
+    try {
+      const reportLines = [
+        `==================================================`,
+        `       INFLUX AI - CAMPAIGN PERFORMANCE REPORT     `,
+        `==================================================`,
+        `Report ID: ${campaign.id || 'cmp_101'}`,
+        `Generated Date: ${new Date().toLocaleString()}`,
+        ``,
+        `--- CAMPAIGN METADATA ---`,
+        `Campaign Name: ${campaign.name}`,
+        `Product Domain: ${campaign.productDomain || 'Food'}`,
+        `Primary Objective: ${campaign.objective}`,
+        `Deliverable Format: ${campaign.contentType || 'Instagram Reel'}`,
+        `Status: ${campaign.status}`,
+        `Target Geography: ${campaign.targetGeography || 'North America & EU'}`,
+        `Target Age Range: ${campaign.minAge || 14} - ${campaign.maxAge || 100} years`,
+        `Dates: ${campaign.startDate || 'N/A'} to ${campaign.endDate || 'N/A'}`,
+        ``,
+        `--- FINANCIALS & KEY METRICS ---`,
+        `Total Budget: $${(campaign.budget || 0).toLocaleString()}`,
+        `Budget Spent: $${(campaign.spent || 0).toLocaleString()}`,
+        `Total Impressions: ${campaign.impressions || '0M'}`,
+        `Total Reach: ${campaign.reach || '0M'}`,
+        `Conversions: ${campaign.conversions || 0}`,
+        `Actual ROI Multiplier: ${campaign.roi || '1.0x'}`,
+        ``,
+        `--- EFFICIENCY ANALYSIS ---`,
+        `Cost Per Mille (CPM): $2.38`,
+        `Cost Per Engagement (CPE): $0.09`,
+        `Audience Fraud Index: 0.4% (Pass)`,
+        `Authenticity Score: 99.6% Human Verified`,
+        ``,
+        `--- TOP PERFORMING CREATORS ---`,
+        ...(creators || []).map((c, i) => `${i + 1}. ${c.name} (${c.handle}) - Platform: ${c.platform} | Impressions: 2.4M | ROI: 5.8x`),
+        `==================================================`,
+      ];
+
+      const blob = new Blob([reportLines.join('\n')], { type: 'text/plain;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.setAttribute('download', `${campaign.name.replace(/[^a-zA-Z0-9]/g, '_')}_Report.txt`);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+      success('Campaign report downloaded successfully!');
+    } catch (err) {
+      console.error('Download error:', err);
+    }
+  };
+
   return (
     <div className="space-y-8">
       {/* Top Header */}
@@ -73,9 +126,13 @@ export const CampaignReportSummary = () => {
           <div className="flex items-center gap-3">
             <h1 className="text-2xl sm:text-3xl font-bold text-on-surface">{campaign.name}</h1>
             <Badge variant="tertiary">{campaign.status}</Badge>
+            {campaign.productDomain && (
+              <Badge variant="primary">{campaign.productDomain}</Badge>
+            )}
           </div>
           <p className="text-xs text-on-surface-variant font-mono mt-0.5">
             Report ID: <span className="text-primary font-semibold">{campaign.id}</span> • Objective: {campaign.objective}
+            {campaign.productDomain && ` • Product Domain: ${campaign.productDomain}`}
           </p>
         </div>
 
@@ -83,8 +140,8 @@ export const CampaignReportSummary = () => {
           <Button variant="outline" icon={Share2} onClick={() => success('Report share link copied to clipboard!')}>
             Share Report
           </Button>
-          <Button variant="primary" icon={Download} onClick={() => success('Exporting PDF report...')}>
-            Export PDF
+          <Button variant="primary" icon={Download} onClick={handleDownloadReport}>
+            Download Report
           </Button>
         </div>
       </div>

@@ -52,15 +52,59 @@ const MOCK_INFLUENCERS_BACKEND = [
     authenticityScore: '96.5%',
     rates: { post: '$3,800', reel: '$4,500', story: '$1,000' },
   },
+  {
+    id: 'inf_04',
+    name: 'Alexandre Dubois',
+    handle: '@alex_tech_x',
+    avatar: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&q=80&w=256',
+    platform: 'Twitter / X',
+    niche: 'Tech & Lifestyle',
+    followers: '500K',
+    followersCount: 500000,
+    engagementRate: '5.1%',
+    matchScore: 89,
+    location: 'Seattle, WA',
+    verified: true,
+    estimatedCpe: '$0.10',
+    authenticityScore: '98.1%',
+    rates: { post: '$1,800', reel: '$2,500', story: '$600' },
+  },
 ];
 
 export const influencerService = {
   async getAll(query = {}) {
+    const { search, platform } = query;
     try {
-      const items = await Influencer.find();
+      const filter = {};
+      if (platform && platform !== 'All') {
+        filter.platform = { $regex: `^${platform}$`, $options: 'i' };
+      }
+      if (search && search.trim()) {
+        const s = search.trim();
+        filter.$or = [
+          { name: { $regex: s, $options: 'i' } },
+          { handle: { $regex: s, $options: 'i' } },
+          { niche: { $regex: s, $options: 'i' } },
+        ];
+      }
+
+      const items = await Influencer.find(filter);
       if (items && items.length > 0) return items;
     } catch (e) {}
-    return MOCK_INFLUENCERS_BACKEND;
+
+    return MOCK_INFLUENCERS_BACKEND.filter((inf) => {
+      if (platform && platform !== 'All' && inf.platform.toLowerCase() !== platform.toLowerCase()) {
+        return false;
+      }
+      if (search && search.trim()) {
+        const term = search.trim().toLowerCase();
+        const matchesName = inf.name.toLowerCase().includes(term);
+        const matchesHandle = inf.handle.toLowerCase().includes(term);
+        const matchesNiche = inf.niche.toLowerCase().includes(term);
+        if (!matchesName && !matchesHandle && !matchesNiche) return false;
+      }
+      return true;
+    });
   },
 
   async getById(id) {

@@ -3,6 +3,7 @@ import mongoose from 'mongoose';
 const campaignSchema = new mongoose.Schema(
   {
     name: { type: String, required: true },
+    productDomain: { type: String, required: true, enum: ['Food', 'Fitness', 'Cosmetics'] },
     objective: { type: String, required: true },
     status: { type: String, enum: ['draft', 'active', 'completed', 'paused'], default: 'active' },
     budget: { type: Number, required: true },
@@ -13,6 +14,21 @@ const campaignSchema = new mongoose.Schema(
     roi: { type: String, default: '1.0x' },
     startDate: { type: Date, required: true },
     endDate: { type: Date, required: true },
+    targetGeography: { type: String, default: 'North America & EU' },
+    contentType: {
+      type: String,
+      enum: [
+        'Instagram Reel',
+        'Instagram Post',
+        'YouTube Video',
+        'YouTube Shorts',
+        'Twitter Post',
+        'Multi-Platform Bundle',
+      ],
+      default: 'Instagram Reel',
+    },
+    minAge: { type: Number, min: 14, max: 100, default: 14 },
+    maxAge: { type: Number, min: 14, max: 100, default: 100 },
     creatorsCount: { type: Number, default: 5 },
     progress: { type: Number, default: 0 },
     user: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },

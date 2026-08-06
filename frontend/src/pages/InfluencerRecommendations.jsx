@@ -32,8 +32,25 @@ export const InfluencerRecommendations = () => {
   }, [search, platform]);
 
   const filtered = influencers.filter((inf) => {
+    // 1. Search bar filter (creator name, @handle, niche)
+    if (search && search.trim()) {
+      const term = search.trim().toLowerCase();
+      const matchesName = inf.name ? inf.name.toLowerCase().includes(term) : false;
+      const matchesHandle = inf.handle ? inf.handle.toLowerCase().includes(term) : false;
+      const matchesNiche = inf.niche ? inf.niche.toLowerCase().includes(term) : false;
+      if (!matchesName && !matchesHandle && !matchesNiche) return false;
+    }
+    // 2. Platform filter
+    if (platform && platform !== 'All') {
+      const p = platform.toLowerCase();
+      const infP = (inf.platform || '').toLowerCase();
+      if (infP !== p && !infP.includes(p)) return false;
+    }
+    // 3. Creator Niche filter
     if (niche !== 'All' && !inf.niche.toLowerCase().includes(niche.toLowerCase())) return false;
+    // 4. Min AI Match Score filter
     if (inf.matchScore < minMatch) return false;
+
     return true;
   });
 

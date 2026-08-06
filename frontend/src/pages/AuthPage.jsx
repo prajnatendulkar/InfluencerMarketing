@@ -4,7 +4,7 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { GoogleLogin } from '@react-oauth/google';
-import { Sparkles, Mail, Lock, User, Building, ArrowRight } from 'lucide-react';
+import { Sparkles, Mail, Lock, User, Building, ArrowRight, Eye, EyeOff } from 'lucide-react';
 import { Input } from '../components/common/Input';
 import { Button } from '../components/common/Button';
 import { useAuth } from '../contexts/AuthContext';
@@ -25,6 +25,8 @@ const registerSchema = z.object({
 
 export const AuthPage = () => {
   const [mode, setMode] = useState('login'); // 'login' | 'register' | 'forgot'
+  const [showLoginPassword, setShowLoginPassword] = useState(false);
+  const [showRegisterPassword, setShowRegisterPassword] = useState(false);
   const { login, register, loginWithGoogleToken } = useAuth();
   const { success, error: toastError } = useToast();
   const navigate = useNavigate();
@@ -160,9 +162,19 @@ export const AuthPage = () => {
           />
           <Input
             label="Password"
-            type="password"
+            type={showLoginPassword ? 'text' : 'password'}
             icon={Lock}
             placeholder="••••••••"
+            rightElement={
+              <button
+                type="button"
+                onClick={() => setShowLoginPassword((prev) => !prev)}
+                className="text-on-surface-variant hover:text-on-surface focus:outline-none transition-colors p-1"
+                aria-label={showLoginPassword ? 'Hide password' : 'Show password'}
+              >
+                {showLoginPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
+            }
             error={loginForm.formState.errors.password?.message}
             {...loginForm.register('password')}
           />
@@ -220,9 +232,19 @@ export const AuthPage = () => {
           />
           <Input
             label="Password"
-            type="password"
+            type={showRegisterPassword ? 'text' : 'password'}
             icon={Lock}
             placeholder="••••••••"
+            rightElement={
+              <button
+                type="button"
+                onClick={() => setShowRegisterPassword((prev) => !prev)}
+                className="text-on-surface-variant hover:text-on-surface focus:outline-none transition-colors p-1"
+                aria-label={showRegisterPassword ? 'Hide password' : 'Show password'}
+              >
+                {showRegisterPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
+            }
             error={registerForm.formState.errors.password?.message}
             {...registerForm.register('password')}
           />
