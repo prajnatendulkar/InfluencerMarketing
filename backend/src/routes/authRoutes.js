@@ -4,6 +4,7 @@ import {
   login,
   googleAuth,
   completeProfile,
+  resetPassword,
   getCurrentUser,
   logoutUser,
 } from '../controllers/authController.js';
@@ -14,6 +15,7 @@ const router = express.Router();
 // Registration & Standard Password Authentication
 router.post('/register', register);
 router.post('/login', login);
+router.post('/reset-password', resetPassword);
 
 // Google OAuth Authentication
 router.post('/google', googleAuth);

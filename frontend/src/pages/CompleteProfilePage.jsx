@@ -1,21 +1,30 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { Sparkles, Building, Lock, Globe, Briefcase, Users, ArrowRight } from 'lucide-react';
+import { Sparkles, Building, Lock, Globe, Briefcase, Users, ArrowRight, Eye, EyeOff } from 'lucide-react';
 import { Input } from '../components/common/Input';
 import { Select } from '../components/common/Select';
 import { Button } from '../components/common/Button';
 import { Avatar } from '../components/common/Avatar';
+import { PasswordRequirements } from '../components/common/PasswordRequirements';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
+
+const strongPasswordSchema = z
+  .string()
+  .min(8, 'Password must be at least 8 characters long')
+  .regex(/[A-Z]/, 'Must contain at least 1 uppercase letter')
+  .regex(/[a-z]/, 'Must contain at least 1 lowercase letter')
+  .regex(/[0-9]/, 'Must contain at least 1 number')
+  .regex(/[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?]/, 'Must contain at least 1 special character');
 
 const profileSchema = z
   .object({
     companyName: z.string().min(2, 'Company Name is required'),
-    password: z.string().min(6, 'Password must be at least 6 characters'),
-    confirmPassword: z.string().min(6, 'Please confirm your password'),
+    password: strongPasswordSchema,
+    confirmPassword: z.string().min(1, 'Please confirm your password'),
     website: z.string().optional(),
     industry: z.string().optional(),
     companySize: z.string().optional(),
@@ -26,6 +35,7 @@ const profileSchema = z
   });
 
 export const CompleteProfilePage = () => {
+  const [showPassword, setShowPassword] = useState(false);
   const { user, completeBrandProfile } = useAuth();
   const { success, error: toastError } = useToast();
   const navigate = useNavigate();
@@ -33,6 +43,7 @@ export const CompleteProfilePage = () => {
   const {
     register,
     handleSubmit,
+    watch,
     formState: { errors, isSubmitting },
   } = useForm({
     resolver: zodResolver(profileSchema),
@@ -45,6 +56,8 @@ export const CompleteProfilePage = () => {
       companySize: '11-50 employees',
     },
   });
+
+  const watchedPassword = watch('password') || '';
 
   const onSubmit = async (data) => {
     try {
@@ -103,25 +116,39 @@ export const CompleteProfilePage = () => {
           />
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <Input
-              label="Account Password *"
-              type="password"
-              icon={Lock}
-              placeholder="••••••••"
-              error={errors.password?.message}
-              helperText="Enables Email login for this account"
-              {...register('password')}
-            />
+            <div>
+              <Input
+                label="Account Password *"
+                type={showPassword ? 'text' : 'password'}
+                icon={Lock}
+                placeholder="••••••••"
+                rightElement={
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((prev) => !prev)}
+                    className="text-on-surface-variant hover:text-on-surface focus:outline-none transition-colors p-1"
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  >
+                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                }
+                error={errors.password?.message}
+                {...register('password')}
+              />
+            </div>
 
             <Input
               label="Confirm Password *"
-              type="password"
+              type={showPassword ? 'text' : 'password'}
               icon={Lock}
               placeholder="••••••••"
               error={errors.confirmPassword?.message}
               {...register('confirmPassword')}
             />
           </div>
+
+          {/* Real-time Password Requirements Checklist */}
+          <PasswordRequirements password={watchedPassword} />
         </div>
 
         {/* Optional Fields Section */}

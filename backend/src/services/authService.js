@@ -2,6 +2,7 @@ import { OAuth2Client } from 'google-auth-library';
 import { User } from '../models/User.js';
 import { hashPassword, comparePassword, generateAccessToken, generateRefreshToken } from '../utils/jwt.util.js';
 import { ApiError } from '../utils/apiError.js';
+import { validatePassword } from '../utils/passwordValidator.js';
 import { emailService } from './emailService.js';
 
 const googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
@@ -11,6 +12,9 @@ export const authService = {
     if (!email || !password || !name) {
       throw new ApiError(400, 'Name, email, and password are required');
     }
+
+    // Enforce backend password validation policy
+    validatePassword(password);
 
     const normalizedEmail = email.toLowerCase().trim();
     const existing = await User.findOne({ email: normalizedEmail });
@@ -164,9 +168,8 @@ export const authService = {
       throw new ApiError(400, 'Company Name and Password are required to complete your profile');
     }
 
-    if (password.length < 6) {
-      throw new ApiError(400, 'Password must be at least 6 characters long');
-    }
+    // Enforce strong password validation
+    validatePassword(password);
 
     const user = await User.findById(userId);
     if (!user) {
@@ -197,6 +200,27 @@ export const authService = {
     delete userObj.passwordHash;
 
     return { user: userObj, accessToken, refreshToken };
+  },
+
+  async resetPassword(email, newPassword) {
+    if (!email || !newPassword) {
+      throw new ApiError(400, 'Email and new password are required');
+    }
+
+    validatePassword(newPassword);
+
+    const normalizedEmail = email.toLowerCase().trim();
+    const user = await User.findOne({ email: normalizedEmail });
+    if (!user) {
+      throw new ApiError(404, 'No account found with this email address');
+    }
+
+    const passwordHash = await hashPassword(newPassword);
+    user.passwordHash = passwordHash;
+    user.linkedEmail = true;
+    await user.save();
+
+    return { message: 'Password updated successfully' };
   },
 
   async getUserById(userId) {

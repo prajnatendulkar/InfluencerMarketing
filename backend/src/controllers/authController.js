@@ -57,6 +57,16 @@ export const getCurrentUser = async (req, res, next) => {
   }
 };
 
+export const resetPassword = async (req, res, next) => {
+  try {
+    const { email, password, newPassword } = req.body;
+    const result = await authService.resetPassword(email, newPassword || password);
+    res.status(200).json(new ApiResponse(200, result, 'Password reset successfully'));
+  } catch (error) {
+    next(error);
+  }
+};
+
 export const logoutUser = async (req, res, next) => {
   try {
     res.status(200).json(new ApiResponse(200, null, 'User logged out successfully'));

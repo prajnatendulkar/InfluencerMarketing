@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { Search, Filter, GitCompare, Sparkles, Check, Plus } from 'lucide-react';
 import { Input } from '../components/common/Input';
 import { Select } from '../components/common/Select';
@@ -13,9 +13,10 @@ import { useToast } from '../contexts/ToastContext';
 
 export const InfluencerRecommendations = () => {
   const navigate = useNavigate();
+  const location = useLocation();
   const { success } = useToast();
   const [influencers, setInfluencers] = useState([]);
-  const [selectedIds, setSelectedIds] = useState([]);
+  const [selectedIds, setSelectedIds] = useState(location.state?.ids || []);
   const [search, setSearch] = useState('');
   const [platform, setPlatform] = useState('All');
   const [niche, setNiche] = useState('All');

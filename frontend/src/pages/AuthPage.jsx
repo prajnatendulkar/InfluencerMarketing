@@ -4,29 +4,46 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { GoogleLogin } from '@react-oauth/google';
-import { Sparkles, Mail, Lock, User, Building, ArrowRight, Eye, EyeOff } from 'lucide-react';
+import { Sparkles, Mail, Lock, User, Building, ArrowRight, Eye, EyeOff, KeyRound } from 'lucide-react';
 import { Input } from '../components/common/Input';
 import { Button } from '../components/common/Button';
+import { PasswordRequirements } from '../components/common/PasswordRequirements';
+import { authService } from '../services/authService';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
+
+// Strong Password Validation Schema
+const strongPasswordSchema = z
+  .string()
+  .min(8, 'Password must be at least 8 characters long')
+  .regex(/[A-Z]/, 'Must contain at least 1 uppercase letter')
+  .regex(/[a-z]/, 'Must contain at least 1 lowercase letter')
+  .regex(/[0-9]/, 'Must contain at least 1 number')
+  .regex(/[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?]/, 'Must contain at least 1 special character');
 
 // Validation Schemas
 const loginSchema = z.object({
   email: z.string().email('Please enter a valid email address'),
-  password: z.string().min(6, 'Password must be at least 6 characters'),
+  password: z.string().min(1, 'Password is required'),
 });
 
 const registerSchema = z.object({
   name: z.string().min(2, 'Name must be at least 2 characters'),
   email: z.string().email('Please enter a valid email address'),
   brandName: z.string().min(2, 'Brand Name is required'),
-  password: z.string().min(6, 'Password must be at least 6 characters'),
+  password: strongPasswordSchema,
+});
+
+const resetPasswordSchema = z.object({
+  email: z.string().email('Please enter a valid email address'),
+  password: strongPasswordSchema,
 });
 
 export const AuthPage = () => {
   const [mode, setMode] = useState('login'); // 'login' | 'register' | 'forgot'
   const [showLoginPassword, setShowLoginPassword] = useState(false);
   const [showRegisterPassword, setShowRegisterPassword] = useState(false);
+  const [showResetPassword, setShowResetPassword] = useState(false);
   const { login, register, loginWithGoogleToken } = useAuth();
   const { success, error: toastError } = useToast();
   const navigate = useNavigate();
@@ -40,6 +57,14 @@ export const AuthPage = () => {
     resolver: zodResolver(registerSchema),
     defaultValues: { name: '', email: '', brandName: '', password: '' },
   });
+
+  const resetForm = useForm({
+    resolver: zodResolver(resetPasswordSchema),
+    defaultValues: { email: '', password: '' },
+  });
+
+  const watchedRegisterPassword = registerForm.watch('password') || '';
+  const watchedResetPassword = resetForm.watch('password') || '';
 
   const onLoginSubmit = async (data) => {
     try {
@@ -63,6 +88,17 @@ export const AuthPage = () => {
       navigate('/dashboard');
     } catch (err) {
       toastError(err.message || 'Registration failed');
+    }
+  };
+
+  const onResetSubmit = async (data) => {
+    try {
+      await authService.resetPassword(data.email, data.password);
+      success('Password reset successfully! Please sign in with your new password.');
+      setMode('login');
+      loginForm.setValue('email', data.email);
+    } catch (err) {
+      toastError(err.message || 'Failed to reset password');
     }
   };
 
@@ -230,24 +266,28 @@ export const AuthPage = () => {
             error={registerForm.formState.errors.brandName?.message}
             {...registerForm.register('brandName')}
           />
-          <Input
-            label="Password"
-            type={showRegisterPassword ? 'text' : 'password'}
-            icon={Lock}
-            placeholder="••••••••"
-            rightElement={
-              <button
-                type="button"
-                onClick={() => setShowRegisterPassword((prev) => !prev)}
-                className="text-on-surface-variant hover:text-on-surface focus:outline-none transition-colors p-1"
-                aria-label={showRegisterPassword ? 'Hide password' : 'Show password'}
-              >
-                {showRegisterPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-              </button>
-            }
-            error={registerForm.formState.errors.password?.message}
-            {...registerForm.register('password')}
-          />
+          <div>
+            <Input
+              label="Password"
+              type={showRegisterPassword ? 'text' : 'password'}
+              icon={Lock}
+              placeholder="••••••••"
+              rightElement={
+                <button
+                  type="button"
+                  onClick={() => setShowRegisterPassword((prev) => !prev)}
+                  className="text-on-surface-variant hover:text-on-surface focus:outline-none transition-colors p-1"
+                  aria-label={showRegisterPassword ? 'Hide password' : 'Show password'}
+                >
+                  {showRegisterPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              }
+              error={registerForm.formState.errors.password?.message}
+              {...registerForm.register('password')}
+            />
+            {/* Real-time Password Requirements Checklist */}
+            <PasswordRequirements password={watchedRegisterPassword} />
+          </div>
           <Button
             type="submit"
             variant="primary"
@@ -260,31 +300,59 @@ export const AuthPage = () => {
         </form>
       )}
 
-      {/* Forgot Password View */}
+      {/* Reset Password / Forgot Password View */}
       {mode === 'forgot' && (
-        <div className="space-y-4">
+        <form onSubmit={resetForm.handleSubmit(onResetSubmit)} className="space-y-4">
           <p className="text-xs text-on-surface-variant">
-            Enter your account email address below to receive a password reset link.
+            Enter your account email address and a new strong password below to reset your password.
           </p>
-          <Input label="Registered Email" type="email" icon={Mail} placeholder="alex.rivera@company.com" />
+          <Input
+            label="Registered Email Address"
+            type="email"
+            icon={Mail}
+            placeholder="alex.rivera@company.com"
+            error={resetForm.formState.errors.email?.message}
+            {...resetForm.register('email')}
+          />
+          <div>
+            <Input
+              label="New Password"
+              type={showResetPassword ? 'text' : 'password'}
+              icon={KeyRound}
+              placeholder="••••••••"
+              rightElement={
+                <button
+                  type="button"
+                  onClick={() => setShowResetPassword((prev) => !prev)}
+                  className="text-on-surface-variant hover:text-on-surface focus:outline-none transition-colors p-1"
+                  aria-label={showResetPassword ? 'Hide password' : 'Show password'}
+                >
+                  {showResetPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              }
+              error={resetForm.formState.errors.password?.message}
+              {...resetForm.register('password')}
+            />
+            {/* Real-time Password Requirements Checklist */}
+            <PasswordRequirements password={watchedResetPassword} />
+          </div>
           <Button
+            type="submit"
             variant="primary"
             className="w-full"
-            onClick={() => {
-              success('Password reset link sent!');
-              setMode('login');
-            }}
+            isLoading={resetForm.formState.isSubmitting}
+            icon={ArrowRight}
           >
-            Send Reset Link
+            Reset Account Password
           </Button>
           <button
             type="button"
             onClick={() => setMode('login')}
-            className="text-xs font-mono text-on-surface-variant hover:text-on-surface w-full text-center"
+            className="text-xs font-mono text-on-surface-variant hover:text-on-surface w-full text-center mt-2"
           >
             ← Back to Login
           </button>
-        </div>
+        </form>
       )}
     </div>
   );

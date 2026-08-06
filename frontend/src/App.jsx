@@ -24,6 +24,8 @@ import { UserProfile } from './pages/UserProfile';
 import { AdminConsole } from './pages/AdminConsole';
 import { NotFoundPage } from './pages/NotFoundPage';
 
+import { ErrorBoundary } from './components/common/ErrorBoundary';
+
 const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID || '434839108340-u40rq343oduj80p0gb6uvscenuk8hm6r.apps.googleusercontent.com';
 
 export function App() {
@@ -32,7 +34,8 @@ export function App() {
       <ThemeProvider>
         <AuthProvider>
           <ToastProvider>
-            <BrowserRouter>
+            <ErrorBoundary>
+              <BrowserRouter>
               <Routes>
                 {/* Public Landing Page */}
                 <Route path="/" element={<LandingPage />} />
@@ -63,7 +66,8 @@ export function App() {
                 <Route path="*" element={<NotFoundPage />} />
               </Routes>
             </BrowserRouter>
-          </ToastProvider>
+          </ErrorBoundary>
+        </ToastProvider>
         </AuthProvider>
       </ThemeProvider>
     </GoogleOAuthProvider>
