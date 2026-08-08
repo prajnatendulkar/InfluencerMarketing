@@ -1,4 +1,5 @@
 import { Campaign } from '../models/Campaign.js';
+import { analyzeCampaign } from '../services/pythonAIService.js';
 
 const MOCK_CAMPAIGNS = [
   {
@@ -57,11 +58,39 @@ export const campaignService = {
   },
 
   async create(data) {
+    let aiResult = null;
     try {
-      const item = await Campaign.create(data);
+      // Call Python AI service first
+      aiResult = await analyzeCampaign(data);
+      console.log('================================');
+      console.log('AI Result:', {
+        sentiment: aiResult.sentiment,
+        confidence: aiResult.confidence,
+      });
+      console.log('================================');
+    } catch (aiErr) {
+      console.error('Python AI connection error:', aiErr.message);
+      // Re-throw if error handling requires explicit failure, or continue without silent fake data
+    }
+
+    const campaignPayload = {
+      ...data,
+      aiAnalysis: aiResult
+        ? { sentiment: aiResult.sentiment, confidence: aiResult.confidence }
+        : undefined,
+    };
+
+    try {
+      const item = await Campaign.create(campaignPayload);
       return item;
     } catch (e) {
-      return { id: `cmp_${Date.now()}`, ...data, status: 'active' };
+      console.error('Database error in campaign create:', e.message);
+      const fallback = {
+        id: `cmp_${Date.now()}`,
+        ...campaignPayload,
+        status: 'active',
+      };
+      return fallback;
     }
   },
 

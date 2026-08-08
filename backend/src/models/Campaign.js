@@ -32,6 +32,10 @@ const campaignSchema = new mongoose.Schema(
     creatorsCount: { type: Number, default: 5 },
     progress: { type: Number, default: 0 },
     user: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    aiAnalysis: {
+      sentiment: { type: String },
+      confidence: { type: Number }
+    }
   },
   { timestamps: true }
 );
