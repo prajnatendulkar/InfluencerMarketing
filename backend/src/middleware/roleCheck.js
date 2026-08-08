@@ -4,7 +4,9 @@ import { ApiError } from '../utils/apiError.js';
  * role hierarchy: owner > admin > manager > analyst > viewer
  */
 const hierarchy = {
+  super_admin: 6,
   owner: 5,
+  brand_manager: 5,
   admin: 4,
   manager: 3,
   analyst: 2,

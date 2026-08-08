@@ -7,7 +7,7 @@ const teamInvitationSchema = new mongoose.Schema(
     name: { type: String, required: true },
     role: {
       type: String,
-      enum: ['admin', 'manager', 'analyst', 'viewer'],
+      enum: ['admin', 'manager', 'analyst', 'viewer', 'brand_manager'],
       default: 'viewer',
     },
     token: { type: String, required: true, unique: true },

@@ -18,7 +18,7 @@ const userSchema = new mongoose.Schema(
     companySize: { type: String, default: '' },
     role: {
       type: String,
-      enum: ['owner', 'admin', 'manager', 'analyst', 'viewer'],
+      enum: ['owner', 'brand_manager', 'super_admin', 'admin', 'manager', 'analyst', 'viewer'],
       default: 'owner',
     },
     brandId: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }, // points to owner user
@@ -38,7 +38,7 @@ userSchema.pre('save', function (next) {
     this.companyName = this.brandName;
   }
   // If user is owner or brand manager without brandId, set brandId to self
-  if (!this.brandId && ['owner', 'brand_manager'].includes(this.role)) {
+  if (!this.brandId && ['owner', 'brand_manager', 'super_admin'].includes(this.role)) {
     this.brandId = this._id;
   }
   next();

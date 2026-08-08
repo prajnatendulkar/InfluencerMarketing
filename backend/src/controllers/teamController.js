@@ -35,7 +35,7 @@ export const inviteMember = async (req, res, next) => {
     }
 
     // Only owner, admin, or brand_manager can invite
-    const allowedRoles = ['owner', 'admin', 'brand_manager'];
+    const allowedRoles = ['owner', 'admin', 'brand_manager', 'super_admin'];
     if (requester.role && !allowedRoles.includes(requester.role)) {
       return next(new ApiError(403, 'Only brand owners or admins may invite members'));
     }
