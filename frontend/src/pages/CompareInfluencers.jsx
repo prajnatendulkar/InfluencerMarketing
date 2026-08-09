@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { useLocation, Link } from 'react-router-dom';
-import { GitCompare, Sparkles, Plus, UserMinus, RotateCcw, ArrowLeft, Check, Search } from 'lucide-react';
+import { useLocation, Link, useNavigate } from 'react-router-dom';
+import { GitCompare, Sparkles, Plus, UserMinus, RotateCcw, ArrowLeft, Check, Search, Rocket } from 'lucide-react';
 import { Button } from '../components/common/Button';
 import { RadarChartCard } from '../components/charts/RadarChartCard';
 import { MatchScorePill } from '../components/common/MatchScorePill';
@@ -13,71 +13,109 @@ import { useToast } from '../contexts/ToastContext';
 
 export const CompareInfluencers = () => {
   const location = useLocation();
-  const { success } = useToast();
+  const navigate = useNavigate();
+  const { success, error: toastError } = useToast();
 
-  const [selectedIds, setSelectedIds] = useState(location.state?.ids || ['inf_01', 'inf_02', 'inf_03']);
-  const [removedIds, setRemovedIds] = useState(location.state?.removedIds || []);
-  
+  const [comparedCreators, setComparedCreators] = useState([]);
+  const [removedCreators, setRemovedCreators] = useState([]);
   const [allAvailableCreators, setAllAvailableCreators] = useState([]);
+  const [loading, setLoading] = useState(true);
+
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [modalSearch, setModalSearch] = useState('');
 
-  // Load all creators to build active comparison and removed creators lists
+  // Fetch compared creators from MongoDB on mount (Requirement 3)
   useEffect(() => {
-    const fetchAllData = async () => {
-      const all = await influencerService.getInfluencers();
-      setAllAvailableCreators(all);
+    const fetchComparedData = async () => {
+      setLoading(true);
+      try {
+        const dbCompared = await influencerService.getCompared();
+        setComparedCreators(dbCompared || []);
+
+        const all = await influencerService.getInfluencers();
+        setAllAvailableCreators(all || []);
+      } catch (err) {
+        console.warn('Error fetching compared creators from MongoDB:', err);
+      } finally {
+        setLoading(false);
+      }
     };
-    fetchAllData();
+
+    fetchComparedData();
   }, []);
 
-  const activeCreators = allAvailableCreators.filter((c) => selectedIds.includes(c.id));
-  const removedCreators = allAvailableCreators.filter((c) => removedIds.includes(c.id));
-
-  // Action 1: Remove Creator (moves to Removed Creators section)
-  const removeCreator = (id) => {
-    const creator = allAvailableCreators.find((c) => c.id === id);
-    setSelectedIds((prev) => prev.filter((i) => i !== id));
-    setRemovedIds((prev) => (prev.includes(id) ? prev : [...prev, id]));
-    if (creator) {
-      success(`Removed ${creator.name} from active comparison.`);
+  // Action 1: Remove Creator from comparison matrix (Requirement 4)
+  const removeCreator = async (creator) => {
+    const id = creator._id || creator.id;
+    try {
+      if (id) {
+        await influencerService.removeFromCompare(id);
+      }
+      setComparedCreators((prev) => prev.filter((c) => (c._id || c.id) !== id));
+      setRemovedCreators((prev) => [...prev, creator]);
+      success(`Removed ${creator.name || creator.channelName} from active comparison matrix.`);
+    } catch (err) {
+      toastError('Could not remove creator');
     }
   };
 
-  // Action 2: Add Back Creator (moves from Removed Creators back to active comparison)
-  const addBackCreator = (id) => {
-    const creator = allAvailableCreators.find((c) => c.id === id);
-    setRemovedIds((prev) => prev.filter((i) => i !== id));
-    setSelectedIds((prev) => (prev.includes(id) ? prev : [...prev, id]));
-    if (creator) {
-      success(`Added ${creator.name} back to comparison matrix!`);
+  // Action 2: Add Back Creator to comparison matrix
+  const addBackCreator = async (creator) => {
+    const id = creator._id || creator.id;
+    try {
+      if (id) {
+        await influencerService.addBackToCompare(id);
+      }
+      setRemovedCreators((prev) => prev.filter((c) => (c._id || c.id) !== id));
+      setComparedCreators((prev) => [...prev, creator]);
+      success(`Added ${creator.name || creator.channelName} back to comparison matrix!`);
+    } catch (err) {
+      toastError('Could not restore creator');
     }
   };
 
-  // Action 3: Add Creator from Modal (Appends creator without resetting list)
-  const toggleAddCreatorModalSelection = (id) => {
-    if (selectedIds.includes(id)) {
-      // Don't deselect if it's the last selected item or optionally toggle off
-      setSelectedIds((prev) => prev.filter((i) => i !== id));
+  // Action 3: Add Creator from Modal (Requirement 11)
+  const toggleAddCreatorModalSelection = async (creator) => {
+    const id = creator._id || creator.id;
+    const isCurrentlyInCompared = comparedCreators.some((c) => (c._id || c.id) === id);
+
+    if (isCurrentlyInCompared) {
+      await removeCreator(creator);
     } else {
-      setSelectedIds((prev) => [...prev, id]);
-      setRemovedIds((prev) => prev.filter((i) => i !== id));
+      try {
+        const savedDoc = await influencerService.addToCompare(creator);
+        setComparedCreators((prev) => [...prev, savedDoc || creator]);
+        setRemovedCreators((prev) => prev.filter((c) => (c._id || c.id) !== id));
+        success(`Added ${creator.name || creator.channelName} to comparison set.`);
+      } catch (err) {
+        toastError('Failed to add creator to compare');
+      }
     }
   };
 
-  // Radar chart data mapping for active creators
+  const handleProceedToCampaign = () => {
+    const selectedIds = comparedCreators.map((c) => c._id || c.id);
+    if (selectedIds.length === 0) {
+      toastError('Please keep at least 1 creator in comparison to create a campaign');
+      return;
+    }
+    navigate('/create-campaign', { state: { selectedCreatorIds: selectedIds, comparedCreators } });
+  };
+
+  // Radar chart metrics mapping
   const radarMetrics = [
-    { metric: 'AI Match', ...Object.fromEntries(activeCreators.map((c) => [c.name, c.matchScore])) },
-    { metric: 'Followers (Scale)', ...Object.fromEntries(activeCreators.map((c) => [c.name, Math.min(100, (c.followersCount / 2500000) * 100)])) },
-    { metric: 'Engagement Rate', ...Object.fromEntries(activeCreators.map((c) => [c.name, parseFloat(c.engagementRate) * 15])) },
-    { metric: 'Authenticity Index', ...Object.fromEntries(activeCreators.map((c) => [c.name, parseFloat(c.authenticityScore)])) },
+    { metric: 'AI Match', ...Object.fromEntries(comparedCreators.map((c) => [c.name || c.channelName, c.matchScore || 85])) },
+    { metric: 'Subscribers (Scale)', ...Object.fromEntries(comparedCreators.map((c) => [c.name || c.channelName, Math.min(100, ((c.subscribers || c.followersCount || 0) / 2500000) * 100)])) },
+    { metric: 'Engagement Rate', ...Object.fromEntries(comparedCreators.map((c) => [c.name || c.channelName, Math.min(100, (parseFloat(c.engagementRate) || 0) * 15)])) },
+    { metric: 'Authenticity Index', ...Object.fromEntries(comparedCreators.map((c) => [c.name || c.channelName, parseFloat(c.authenticityScore) || 95])) },
   ];
 
-  const filteredModalCreators = allAvailableCreators.filter((c) => {
-    if (!modalSearch.trim()) return true;
-    const term = modalSearch.toLowerCase();
-    return c.name.toLowerCase().includes(term) || c.handle.toLowerCase().includes(term) || c.niche.toLowerCase().includes(term);
-  });
+  const formatNumber = (num) => {
+    if (num === null || num === undefined) return 'N/A';
+    if (num >= 1000000) return `${(num / 1000000).toFixed(1)}M`;
+    if (num >= 1000) return `${(num / 1000).toFixed(1)}K`;
+    return num.toString();
+  };
 
   return (
     <div className="space-y-8">
@@ -96,262 +134,194 @@ export const CompareInfluencers = () => {
           </h1>
         </div>
 
-        <Button variant="outline" icon={Plus} onClick={() => setIsAddModalOpen(true)}>
-          Add Creator to Compare
-        </Button>
+        <div className="flex gap-3">
+          <Button variant="outline" icon={Plus} onClick={() => setIsAddModalOpen(true)}>
+            Add Creator to Compare
+          </Button>
+
+          <Button variant="primary" icon={Rocket} onClick={handleProceedToCampaign} className="shadow-glow-primary">
+            Proceed to Campaign
+          </Button>
+        </div>
       </div>
 
-      {/* Radar Chart & Active / Removed Sidebars */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-2">
-          {activeCreators.length > 0 ? (
-            <RadarChartCard
-              title="Multi-Dimensional Competitor Radar Matrix"
-              data={radarMetrics}
-              influencers={activeCreators}
-            />
-          ) : (
-            <div className="glass-card rounded-2xl p-12 text-center text-on-surface-variant font-mono border border-outline/20">
-              No creators in active comparison. Click "Add Creator to Compare" or "Add Back" below.
+      {loading && (
+        <div className="h-64 rounded-3xl bg-surface-container/40 border border-outline/10 animate-pulse flex items-center justify-center font-mono text-xs text-on-surface-variant">
+          Loading comparison datasets from MongoDB...
+        </div>
+      )}
+
+      {!loading && comparedCreators.length === 0 && (
+        <div className="text-center py-16 bg-surface-container/40 border border-outline/20 rounded-3xl p-8 backdrop-blur-md max-w-xl mx-auto space-y-4">
+          <GitCompare className="w-12 h-12 text-primary mx-auto opacity-80" />
+          <h3 className="text-xl font-bold text-on-surface">No Active Compared Creators</h3>
+          <p className="text-xs font-mono text-on-surface-variant">
+            Select creators from Discover Creators to populate your side-by-side comparison matrix.
+          </p>
+          <Button variant="primary" onClick={() => navigate('/recommendations')} className="mt-2">
+            Browse Creators
+          </Button>
+        </div>
+      )}
+
+      {!loading && comparedCreators.length > 0 && (
+        <>
+          {/* Active Comparison Cards */}
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            {comparedCreators.map((creator) => (
+              <div
+                key={creator._id || creator.id || creator.channelId}
+                className="group relative rounded-3xl bg-surface-container/70 border border-outline/20 transition-all duration-300 p-6 flex flex-col justify-between shadow-glass backdrop-blur-xl hover:border-primary/40"
+              >
+                <div>
+                  <div className="flex items-start justify-between gap-3 mb-4">
+                    <div className="flex items-center gap-3">
+                      <Avatar src={creator.avatar || creator.thumbnail} name={creator.name || creator.channelName} size="lg" verified />
+                      <div>
+                        <h3 className="font-bold text-base text-on-surface group-hover:text-primary transition-colors line-clamp-1">
+                          {creator.name || creator.channelName}
+                        </h3>
+                        <p className="text-xs font-mono text-on-surface-variant">{creator.handle}</p>
+                      </div>
+                    </div>
+                    <MatchScorePill score={creator.matchScore || 90} />
+                  </div>
+
+                  <div className="flex flex-wrap gap-2 mb-4">
+                    <Badge variant="primary" className="text-xs font-mono">
+                      {creator.platform || 'YouTube'}
+                    </Badge>
+                    <Badge variant="outline" className="text-xs font-mono text-secondary">
+                      {creator.productDomain || 'General'}
+                    </Badge>
+                    <Badge variant="surface" className="text-xs font-mono">
+                      {creator.niche || 'General'}
+                    </Badge>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3 p-3 rounded-2xl bg-surface-container-high/40 border border-outline/10 text-xs font-mono mb-4">
+                    <div>
+                      <p className="text-on-surface-variant text-[10px] uppercase">Subscribers</p>
+                      <p className="font-bold text-on-surface text-sm">{formatNumber(creator.subscribers || creator.followersCount)}</p>
+                    </div>
+
+                    <div>
+                      <p className="text-on-surface-variant text-[10px] uppercase">Engagement</p>
+                      <p className="font-bold text-primary text-sm">{creator.engagementRate || '0%'}</p>
+                    </div>
+
+                    <div>
+                      <p className="text-on-surface-variant text-[10px] uppercase">Avg Views</p>
+                      <p className="font-bold text-on-surface text-sm">{formatNumber(creator.averageViews)}</p>
+                    </div>
+
+                    <div>
+                      <p className="text-on-surface-variant text-[10px] uppercase">Avg Likes</p>
+                      <p className="font-bold text-on-surface text-sm">{formatNumber(creator.averageLikes)}</p>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="pt-2 border-t border-outline/10 flex items-center justify-between">
+                  <span className="text-[10px] font-mono text-on-surface-variant uppercase">Stored in DB</span>
+                  <Button variant="ghost" size="sm" onClick={() => removeCreator(creator)} className="text-red-400 hover:text-red-300">
+                    <UserMinus className="w-4 h-4 mr-1" />
+                    Remove
+                  </Button>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {/* Radar Metrics Overview */}
+          {comparedCreators.length >= 2 && (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <RadarChartCard data={radarMetrics} title="Comparative Performance Footprint" />
+
+              <div className="bg-surface-container/70 border border-outline/20 rounded-3xl p-6 shadow-glass backdrop-blur-xl flex flex-col justify-between">
+                <div>
+                  <h3 className="font-bold text-base text-on-surface mb-2">Comparison Overview</h3>
+                  <p className="text-xs font-mono text-on-surface-variant leading-relaxed mb-4">
+                    Comparing {comparedCreators.length} verified creators. Proceeding to campaign creation will preserve selected creators and automatically clean up temporary unselected creators upon launch.
+                  </p>
+
+                  <div className="space-y-2 font-mono text-xs">
+                    {comparedCreators.map((c) => (
+                      <div key={c._id || c.id} className="flex justify-between p-2 rounded-xl bg-surface-container-high/40 border border-outline/10">
+                        <span>{c.name || c.channelName}</span>
+                        <span className="text-primary font-bold">{c.engagementRate} Eng.</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <Button variant="primary" icon={Rocket} onClick={handleProceedToCampaign} className="w-full mt-6 shadow-glow-primary">
+                  Proceed to Campaign Creation
+                </Button>
+              </div>
             </div>
           )}
-        </div>
+        </>
+      )}
 
-        {/* Creators Sidebars Column */}
-        <div className="space-y-6">
-          {/* Active Comparing Creators Panel */}
-          <div className="glass-card rounded-2xl p-5 border border-outline/20 space-y-4">
-            <div className="flex items-center justify-between">
-              <h3 className="text-xs font-mono uppercase font-bold text-on-surface">Comparing ({activeCreators.length}) Creators</h3>
-              <span className="text-[10px] font-mono text-tertiary">Active Matrix</span>
-            </div>
-
-            <div className="space-y-3 max-h-[260px] overflow-y-auto pr-1">
-              {activeCreators.length > 0 ? (
-                activeCreators.map((c) => (
-                  <div key={c.id} className="flex items-center justify-between p-3 rounded-xl bg-surface-container-high/60 border border-outline/10">
-                    <div className="flex items-center gap-3">
-                      <Avatar src={c.avatar} name={c.name} size="sm" />
-                      <div>
-                        <h4 className="font-bold text-xs text-on-surface">{c.name}</h4>
-                        <p className="text-[10px] font-mono text-on-surface-variant">{c.handle}</p>
-                      </div>
-                    </div>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => removeCreator(c.id)}
-                      className="text-on-surface-variant hover:text-error hover:bg-error/10 text-xs px-2 py-1 flex items-center gap-1"
-                    >
-                      <UserMinus className="w-3.5 h-3.5" />
-                      <span>Remove</span>
-                    </Button>
-                  </div>
-                ))
-              ) : (
-                <p className="text-xs font-mono text-on-surface-variant/60 py-2 text-center">No active creators in matrix.</p>
-              )}
-            </div>
+      {/* Removed Creators Section */}
+      {removedCreators.length > 0 && (
+        <div className="pt-6 border-t border-outline/20 space-y-4">
+          <div className="flex items-center justify-between">
+            <h3 className="text-xs font-mono uppercase tracking-wider text-on-surface-variant font-semibold">
+              Removed Creators ({removedCreators.length})
+            </h3>
           </div>
 
-          {/* Removed Creators Section Panel */}
-          <div className="glass-card rounded-2xl p-5 border border-outline/20 space-y-4">
-            <div className="flex items-center justify-between">
-              <h3 className="text-xs font-mono uppercase font-bold text-on-surface-variant flex items-center gap-1.5">
-                <span>Removed Creators</span>
-                <span className="text-[10px] bg-surface-container-high px-2 py-0.5 rounded-full">
-                  {removedCreators.length}
-                </span>
-              </h3>
-            </div>
-
-            <div className="space-y-3 max-h-[240px] overflow-y-auto pr-1">
-              {removedCreators.length > 0 ? (
-                removedCreators.map((c) => (
-                  <div key={c.id} className="flex items-center justify-between p-3 rounded-xl bg-surface-container-high/40 border border-outline/10 opacity-90">
-                    <div className="flex items-center gap-3">
-                      <Avatar src={c.avatar} name={c.name} size="sm" />
-                      <div>
-                        <div className="flex items-center gap-1.5">
-                          <h4 className="font-bold text-xs text-on-surface">{c.name}</h4>
-                          <Badge variant="secondary" size="xs">{c.platform}</Badge>
-                        </div>
-                        <p className="text-[10px] font-mono text-on-surface-variant">{c.handle}</p>
-                      </div>
-                    </div>
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      onClick={() => addBackCreator(c.id)}
-                      className="text-xs px-2.5 py-1 flex items-center gap-1"
-                    >
-                      <RotateCcw className="w-3 h-3" />
-                      <span>Add Back</span>
-                    </Button>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            {removedCreators.map((c) => (
+              <div key={c._id || c.id} className="flex items-center justify-between p-3 rounded-2xl bg-surface-container/40 border border-outline/10 text-xs font-mono">
+                <div className="flex items-center gap-3">
+                  <Avatar src={c.avatar} name={c.name} size="sm" />
+                  <div>
+                    <p className="font-bold text-on-surface">{c.name}</p>
+                    <p className="text-[10px] text-on-surface-variant">{c.handle}</p>
                   </div>
-                ))
-              ) : (
-                <p className="text-xs font-mono text-on-surface-variant/50 py-3 text-center">
-                  No removed creators. Removed creators will appear here with an "Add Back" option.
-                </p>
-              )}
-            </div>
-          </div>
-        </div>
-      </div>
+                </div>
 
-      {/* Side-by-Side Comparison Table */}
-      {activeCreators.length > 0 && (
-        <div className="glass-card rounded-2xl overflow-hidden border border-outline/20 p-6 space-y-6">
-          <h3 className="text-base font-bold text-on-surface">Comprehensive Side-by-Side Metrics Matrix</h3>
-
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm text-on-surface border-collapse">
-              <thead>
-                <tr className="border-b border-outline/20 text-xs font-mono text-on-surface-variant">
-                  <th className="py-4 px-4 w-48">Metric / Metric Name</th>
-                  {activeCreators.map((c) => (
-                    <th key={c.id} className="py-4 px-4 text-center">
-                      <div className="flex flex-col items-center gap-2">
-                        <Avatar src={c.avatar} name={c.name} size="md" verified={c.verified} />
-                        <span className="font-bold text-on-surface">{c.name}</span>
-                        <span className="text-[10px] text-on-surface-variant font-mono">{c.handle}</span>
-                      </div>
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-outline/10 font-mono text-xs">
-                <tr>
-                  <td className="py-3.5 px-4 font-semibold text-on-surface-variant">AI Match Score</td>
-                  {activeCreators.map((c) => (
-                    <td key={c.id} className="py-3.5 px-4 text-center">
-                      <MatchScorePill score={c.matchScore} size="sm" />
-                    </td>
-                  ))}
-                </tr>
-                <tr>
-                  <td className="py-3.5 px-4 font-semibold text-on-surface-variant">Platform</td>
-                  {activeCreators.map((c) => (
-                    <td key={c.id} className="py-3.5 px-4 text-center font-bold text-secondary">
-                      {c.platform}
-                    </td>
-                  ))}
-                </tr>
-                <tr>
-                  <td className="py-3.5 px-4 font-semibold text-on-surface-variant">Follower Count</td>
-                  {activeCreators.map((c) => (
-                    <td key={c.id} className="py-3.5 px-4 text-center font-bold text-on-surface">
-                      {c.followers}
-                    </td>
-                  ))}
-                </tr>
-                <tr>
-                  <td className="py-3.5 px-4 font-semibold text-on-surface-variant">Engagement Rate</td>
-                  {activeCreators.map((c) => (
-                    <td key={c.id} className="py-3.5 px-4 text-center font-bold text-tertiary">
-                      {c.engagementRate}
-                    </td>
-                  ))}
-                </tr>
-                <tr>
-                  <td className="py-3.5 px-4 font-semibold text-on-surface-variant">Audience Authenticity</td>
-                  {activeCreators.map((c) => (
-                    <td key={c.id} className="py-3.5 px-4 text-center font-bold text-primary">
-                      {c.authenticityScore}
-                    </td>
-                  ))}
-                </tr>
-                <tr>
-                  <td className="py-3.5 px-4 font-semibold text-on-surface-variant">Est. Post Fee</td>
-                  {activeCreators.map((c) => (
-                    <td key={c.id} className="py-3.5 px-4 text-center font-bold text-on-surface">
-                      {c.rates?.post}
-                    </td>
-                  ))}
-                </tr>
-                <tr>
-                  <td className="py-3.5 px-4 font-semibold text-on-surface-variant">Est. CPE</td>
-                  {activeCreators.map((c) => (
-                    <td key={c.id} className="py-3.5 px-4 text-center font-bold text-secondary">
-                      {c.estimatedCpe}
-                    </td>
-                  ))}
-                </tr>
-                <tr>
-                  <td className="py-3.5 px-4 font-semibold text-on-surface-variant">Actions</td>
-                  {activeCreators.map((c) => (
-                    <td key={c.id} className="py-3.5 px-4 text-center">
-                      <Button
-                        variant="primary"
-                        size="sm"
-                        onClick={() => success(`Added ${c.name} to campaign draft!`)}
-                      >
-                        Select Creator
-                      </Button>
-                    </td>
-                  ))}
-                </tr>
-              </tbody>
-            </table>
+                <Button variant="ghost" size="sm" onClick={() => addBackCreator(c)} className="text-primary">
+                  <RotateCcw className="w-3.5 h-3.5 mr-1" />
+                  Add Back
+                </Button>
+              </div>
+            ))}
           </div>
         </div>
       )}
 
-      {/* Add Creator to Compare Modal */}
-      <Modal
-        isOpen={isAddModalOpen}
-        onClose={() => setIsAddModalOpen(false)}
-        title="Add Creator to Compare Matrix"
-        footer={
-          <Button variant="primary" onClick={() => setIsAddModalOpen(false)}>
-            Done
-          </Button>
-        }
-      >
+      {/* Add Creator Modal */}
+      <Modal isOpen={isAddModalOpen} onClose={() => setIsAddModalOpen(false)} title="Add Creator to Compare" maxWidth="max-w-2xl">
         <div className="space-y-4">
-          <p className="text-xs text-on-surface-variant">
-            Select additional creators to append to your comparison matrix. Existing comparison list will be preserved.
-          </p>
-          <Input
-            icon={Search}
-            placeholder="Search creators by name, handle, or niche..."
-            value={modalSearch}
-            onChange={(e) => setModalSearch(e.target.value)}
-          />
+          <Input icon={Search} placeholder="Search creators by name, handle, or niche..." value={modalSearch} onChange={(e) => setModalSearch(e.target.value)} />
 
-          <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
-            {filteredModalCreators.map((creator) => {
-              const isSelected = selectedIds.includes(creator.id);
+          <div className="max-h-80 overflow-y-auto space-y-2 pr-1">
+            {allAvailableCreators.map((creator) => {
+              const isSelected = comparedCreators.some((c) => (c._id || c.id) === (creator._id || creator.id));
+
               return (
                 <div
-                  key={creator.id}
-                  onClick={() => toggleAddCreatorModalSelection(creator.id)}
-                  className={`flex items-center justify-between p-3 rounded-xl border transition-all cursor-pointer ${
-                    isSelected
-                      ? 'bg-primary/15 border-primary text-on-surface'
-                      : 'bg-surface-container-high/40 border-outline/10 hover:border-outline/30 text-on-surface-variant'
+                  key={creator._id || creator.id}
+                  onClick={() => toggleAddCreatorModalSelection(creator)}
+                  className={`flex items-center justify-between p-3 rounded-2xl border transition-all cursor-pointer ${
+                    isSelected ? 'bg-primary/15 border-primary text-on-surface' : 'bg-surface-container-high/40 border-outline/10 hover:border-outline/30 text-on-surface-variant'
                   }`}
                 >
                   <div className="flex items-center gap-3">
-                    <Avatar src={creator.avatar} name={creator.name} size="sm" />
+                    <Avatar src={creator.avatar || creator.thumbnail} name={creator.name || creator.channelName} size="sm" />
                     <div>
-                      <h4 className="font-bold text-xs text-on-surface">{creator.name}</h4>
-                      <p className="text-[10px] font-mono text-on-surface-variant">
-                        {creator.handle} • {creator.platform}
-                      </p>
+                      <h4 className="font-bold text-xs text-on-surface">{creator.name || creator.channelName}</h4>
+                      <p className="text-[10px] font-mono text-on-surface-variant">{creator.handle || creator.username}</p>
                     </div>
                   </div>
 
                   <div className="flex items-center gap-2">
-                    <MatchScorePill score={creator.matchScore} size="sm" />
-                    <div
-                      className={`w-6 h-6 rounded-md flex items-center justify-center border text-xs ${
-                        isSelected
-                          ? 'bg-primary text-primary-on border-primary'
-                          : 'border-outline/30 text-transparent'
-                      }`}
-                    >
+                    <MatchScorePill score={creator.matchScore || 90} size="sm" />
+                    <div className={`w-6 h-6 rounded-md flex items-center justify-center border text-xs ${isSelected ? 'bg-primary text-primary-on border-primary' : 'border-outline/30 text-transparent'}`}>
                       <Check className="w-3.5 h-3.5" />
                     </div>
                   </div>

@@ -4,6 +4,7 @@ import influencerRoutes from './influencerRoutes.js';
 import campaignRoutes from './campaignRoutes.js';
 import { analyticsRouter, adminRouter } from './analyticsRoutes.js';
 import teamRoutes from './teamRoutes.js';
+import youtubeRoutes from './youtubeRoutes.js';
 
 const router = express.Router();
 
@@ -13,5 +14,6 @@ router.use('/campaigns', campaignRoutes);
 router.use('/analytics', analyticsRouter);
 router.use('/admin', adminRouter);
 router.use('/team', teamRoutes);
+router.use('/social/youtube', youtubeRoutes);
 
 export default router;

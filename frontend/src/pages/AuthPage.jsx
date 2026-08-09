@@ -44,9 +44,42 @@ export const AuthPage = () => {
   const [showLoginPassword, setShowLoginPassword] = useState(false);
   const [showRegisterPassword, setShowRegisterPassword] = useState(false);
   const [showResetPassword, setShowResetPassword] = useState(false);
-  const { login, register, loginWithGoogleToken } = useAuth();
+  const { login, register, loginWithGoogleToken, setAuthSession } = useAuth();
   const { success, error: toastError } = useToast();
   const navigate = useNavigate();
+
+  // Check URL parameters for Google OAuth callback redirect
+  React.useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const tokenParam = params.get('token');
+    const userParam = params.get('user');
+    const errorParam = params.get('error');
+
+    if (errorParam) {
+      console.error('[Google OAuth URL Notice]', errorParam);
+      toastError(`Google Auth Notice: ${errorParam.replace(/_/g, ' ')}`);
+      window.history.replaceState({}, document.title, window.location.pathname);
+      return;
+    }
+
+    if (tokenParam && userParam) {
+      try {
+        const parsedUser = JSON.parse(decodeURIComponent(userParam));
+        setAuthSession(parsedUser, tokenParam);
+        window.history.replaceState({}, document.title, window.location.pathname);
+
+        if (parsedUser.isProfileComplete === false) {
+          success('Google authenticated! Please complete your brand profile.');
+          navigate('/complete-profile');
+        } else {
+          success(`Logged in with Google as ${parsedUser.name}!`);
+          navigate('/dashboard');
+        }
+      } catch (err) {
+        console.error('Failed to parse URL user parameter:', err);
+      }
+    }
+  }, []);
 
   const loginForm = useForm({
     resolver: zodResolver(loginSchema),
@@ -104,25 +137,30 @@ export const AuthPage = () => {
 
   const handleGoogleSuccess = async (credentialResponse) => {
     try {
-      if (!credentialResponse.credential) {
+      const token = credentialResponse.credential || credentialResponse.code;
+      if (!token) {
         throw new Error('Google did not return an authentication token');
       }
-      const res = await loginWithGoogleToken(credentialResponse.credential);
+      const res = await loginWithGoogleToken(token);
       if (res.isProfileComplete === false || (res.user && res.user.isProfileComplete === false)) {
         success('Google authenticated! Please complete your brand profile.');
         navigate('/complete-profile');
       } else {
-        success(`Logged in with Google as ${res.user.name}!`);
+        const userName = res.user?.name || 'User';
+        success(`Logged in with Google as ${userName}!`);
         navigate('/dashboard');
       }
     } catch (err) {
       console.error('[GoogleLogin] Auth error:', err);
-      toastError(err.message || 'Google authentication failed');
+      const errMsg = typeof err === 'string' ? err : (err.message || 'Google authentication failed');
+      toastError(errMsg);
     }
   };
 
   const handleGoogleError = () => {
-    toastError('Google Sign-In failed or was closed. Please try again.');
+    toastError('Google Sign-In popup was closed or failed. Trying standard OAuth flow...');
+    const apiBaseUrl = import.meta.env.VITE_API_BASE_URL || '/api/v1';
+    window.location.href = `${apiBaseUrl}/auth/google`;
   };
 
   return (

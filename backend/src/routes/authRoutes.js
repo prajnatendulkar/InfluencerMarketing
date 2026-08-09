@@ -3,6 +3,8 @@ import {
   register,
   login,
   googleAuth,
+  initiateGoogleAuth,
+  googleCallback,
   completeProfile,
   resetPassword,
   getCurrentUser,
@@ -17,7 +19,9 @@ router.post('/register', register);
 router.post('/login', login);
 router.post('/reset-password', resetPassword);
 
-// Google OAuth Authentication
+// Google OAuth Authentication Routes
+router.get('/google', initiateGoogleAuth);
+router.get('/google/callback', googleCallback);
 router.post('/google', googleAuth);
 
 // Complete Profile (Requires JWT token generated during initial google auth)

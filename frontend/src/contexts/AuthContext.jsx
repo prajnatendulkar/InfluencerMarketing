@@ -74,11 +74,21 @@ export const AuthProvider = ({ children }) => {
     setLoading(true);
     try {
       const data = await authService.googleAuth(idToken);
-      setUser(data.user);
-      localStorage.setItem('influxai_user', JSON.stringify(data.user));
-      localStorage.setItem('influxai_token', data.accessToken);
+      const payload = data?.data || data;
+      const userData = payload?.user || data?.user;
+      const token = payload?.accessToken || data?.accessToken;
+
+      setUser(userData);
+      if (userData) localStorage.setItem('influxai_user', JSON.stringify(userData));
+      if (token && token !== 'undefined' && token !== 'null') {
+        localStorage.setItem('influxai_token', token);
+        console.log('[Auth Dev Log] Token stored on frontend: YES');
+      } else {
+        console.log('[Auth Dev Log] Token stored on frontend: NO');
+      }
+
       setLoading(false);
-      return data;
+      return payload;
     } catch (err) {
       setLoading(false);
       throw err;
@@ -89,11 +99,19 @@ export const AuthProvider = ({ children }) => {
     setLoading(true);
     try {
       const data = await authService.completeProfile(profileData);
-      setUser(data.user);
-      localStorage.setItem('influxai_user', JSON.stringify(data.user));
-      localStorage.setItem('influxai_token', data.accessToken);
+      const payload = data?.data || data;
+      const userData = payload?.user || data?.user;
+      const token = payload?.accessToken || data?.accessToken;
+
+      setUser(userData);
+      if (userData) localStorage.setItem('influxai_user', JSON.stringify(userData));
+      if (token && token !== 'undefined' && token !== 'null') {
+        localStorage.setItem('influxai_token', token);
+        console.log('[Auth Dev Log] Token stored on frontend: YES');
+      }
+
       setLoading(false);
-      return data;
+      return payload;
     } catch (err) {
       setLoading(false);
       throw err;
@@ -115,8 +133,13 @@ export const AuthProvider = ({ children }) => {
 
   const setAuthSession = (userData, token) => {
     setUser(userData);
-    localStorage.setItem('influxai_user', JSON.stringify(userData));
-    if (token) localStorage.setItem('influxai_token', token);
+    if (userData) localStorage.setItem('influxai_user', JSON.stringify(userData));
+    if (token && token !== 'undefined' && token !== 'null') {
+      localStorage.setItem('influxai_token', token);
+      console.log('[Auth Dev Log] Token stored on frontend: YES');
+    } else {
+      console.log('[Auth Dev Log] Token stored on frontend: NO');
+    }
   };
 
   return (
