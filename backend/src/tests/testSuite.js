@@ -145,17 +145,17 @@ async function runVerificationTestSuite() {
     results.test8 = `FAIL: ${e.message}`;
   }
 
-  // 9. Engagement Rate calculation formula test
+  // 9. Weighted Engagement Rate calculation formula test
   try {
-    // Formula: ((averageLikes + averageComments) / subscriberCount) * 100
-    // ((1000 + 100) / 100000) * 100 = (1100 / 100000) * 100 = 1.1%
+    // Weighted Formula: E = 0.4*(Views/Subscribers) + 0.4*(Likes/Views) + 0.2*(Comments/Views)
+    // (0.4*(20000/100000) + 0.4*(1000/20000) + 0.2*(100/20000)) * 100 = (0.08 + 0.02 + 0.001) * 100 = 10.1%
     const sampleVideos = [{ views: 20000, likes: 1000, comments: 100 }];
     const metrics = calculateCreatorMetrics(sampleVideos, 100000, 20000);
-    if (metrics.engagementRate === 1.1) {
-      console.log(`[Test 9] Calculated Engagement Rate (${metrics.engagementRate}%): PASS`);
+    if (metrics.engagementRate === 10.1) {
+      console.log(`[Test 9] Calculated Weighted Engagement Rate (${metrics.engagementRate}%): PASS`);
       results.test9 = 'PASS';
     } else {
-      results.test9 = `FAIL: Expected 1.1%, got ${metrics.engagementRate}%`;
+      results.test9 = `FAIL: Expected 10.1%, got ${metrics.engagementRate}%`;
     }
   } catch (e) {
     results.test9 = `FAIL: ${e.message}`;

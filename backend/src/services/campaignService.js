@@ -1,7 +1,6 @@
 import mongoose from 'mongoose';
 import { Campaign } from '../models/Campaign.js';
 import { analyzeCampaign } from '../services/pythonAIService.js';
-import { Influencer } from '../models/Influencer.js';
 import { influencerService } from './influencerService.js';
 
 export const campaignService = {
@@ -53,31 +52,46 @@ export const campaignService = {
     // Validate Age Range
     const minAgeNum = Number(minAge);
     const maxAgeNum = Number(maxAge);
+
     if (isNaN(minAgeNum) || minAgeNum < 14 || minAgeNum > 100) {
       throw new Error('Minimum target age must be between 14 and 100');
     }
+
     if (isNaN(maxAgeNum) || maxAgeNum < 14 || maxAgeNum > 100) {
       throw new Error('Maximum target age must be between 14 and 100');
     }
+
     if (minAgeNum > maxAgeNum) {
-      throw new Error('Minimum target age cannot be greater than maximum target age');
+      throw new Error(
+        'Minimum target age cannot be greater than maximum target age'
+      );
     }
 
-    let selectedIds = Array.isArray(selectedCreatorIds) ? selectedCreatorIds : [];
+    const selectedIds = Array.isArray(selectedCreatorIds)
+      ? selectedCreatorIds
+      : [];
 
     let session = null;
     let useTransaction = false;
 
     try {
-      if (mongoose.connection.readyState === 1 && mongoose.connection.client && mongoose.connection.replicaSet) {
+      // Start MongoDB transaction only when supported
+      if (
+        mongoose.connection.readyState === 1 &&
+        mongoose.connection.client &&
+        mongoose.connection.replicaSet
+      ) {
         session = await mongoose.startSession();
         session.startTransaction();
         useTransaction = true;
       }
+
+      // STEP 1: Run AI analysis
       let aiResult = null;
+
       try {
-        // Call Python AI service first
         aiResult = await analyzeCampaign(data);
+
         console.log('================================');
         console.log('AI Result:', {
           sentiment: aiResult.sentiment,
@@ -85,139 +99,204 @@ export const campaignService = {
         });
         console.log('================================');
       } catch (aiErr) {
-        console.error('Python AI connection error:', aiErr.message);
-        // Re-throw if error handling requires explicit failure, or continue without silent fake data
+        console.error(
+          'Python AI connection error:',
+          aiErr.message
+        );
       }
 
+      // STEP 2: Find selected/comparison creators
+      let comparedCreators = [];
+
+      if (selectedIds.length > 0) {
+        for (const id of selectedIds) {
+          const doc = await influencerService.getById(id);
+
+          if (doc) {
+            comparedCreators.push(doc);
+          }
+        }
+      } else {
+        comparedCreators = await influencerService.getCompared();
+      }
+
+      const validSelectedIds = comparedCreators.map((c) =>
+        c._id ? c._id.toString() : c.id
+      );
+
+      // STEP 3: Build creator snapshots
+      const creatorSnapshots = comparedCreators.map((c) => ({
+        channelId:
+          c.channelId ||
+          c.platformId ||
+          (c._id ? c._id.toString() : c.id),
+
+        creatorName: c.name || c.channelName,
+
+        platform: c.platform || 'YouTube',
+
+        subscribers:
+          c.subscribers ||
+          c.followersCount ||
+          0,
+
+        averageViews: c.averageViews || 0,
+
+        averageLikes: c.averageLikes || 0,
+
+        averageComments: c.averageComments || 0,
+
+        engagementRate:
+          parseFloat(c.engagementRate) || 0,
+
+        niche: c.niche || 'General',
+
+        productDomain:
+          c.productDomain ||
+          productDomain ||
+          '',
+      }));
+
+      // STEP 4: Create Campaign payload
       const campaignPayload = {
-        ...data,
+        name,
+        productDomain,
+        objective,
+
+        budget: Number(budget) || 50000,
+
+        spent: 0,
+        reach: '0M',
+        impressions: '0M',
+        conversions: 0,
+        roi: '1.0x',
+
+        startDate: startDate
+          ? new Date(startDate)
+          : new Date(),
+
+        endDate: endDate
+          ? new Date(endDate)
+          : new Date(
+            Date.now() +
+            30 * 24 * 60 * 60 * 1000
+          ),
+
+        targetGeography:
+          targetGeography ||
+          'North America & EU',
+
+        contentType:
+          contentType ||
+          'YouTube Video',
+
+        minAge: minAgeNum,
+        maxAge: maxAgeNum,
+
+        creatorsCount:
+          validSelectedIds.length,
+
+        status: 'active',
+
+        selectedCreators:
+          validSelectedIds.filter((id) =>
+            mongoose.Types.ObjectId.isValid(id)
+          ),
+
+        creatorSnapshots,
+
         aiAnalysis: aiResult
-          ? { sentiment: aiResult.sentiment, confidence: aiResult.confidence }
+          ? {
+            sentiment: aiResult.sentiment,
+            confidence: aiResult.confidence,
+          }
           : undefined,
       };
 
-      try {
-        const item = await Campaign.create(campaignPayload);
-        return item;
-        try {
-          const item = await Campaign.create(data);
-          return item;
-        } catch (e) {
-          useTransaction = false;
-        }
+      // STEP 5: Create campaign in MongoDB
+      if (mongoose.connection.readyState !== 1) {
+        throw new Error(
+          'MongoDB is not connected. Campaign cannot be created.'
+        );
+      }
 
-        try {
-          // Step 1: Find matching compared creators in MongoDB or fallback store
-          let comparedCreators = [];
-          if (selectedIds.length > 0) {
-            for (const id of selectedIds) {
-              const doc = await influencerService.getById(id);
-              if (doc) comparedCreators.push(doc);
-            }
-          } else {
-            comparedCreators = await influencerService.getCompared();
-          }
+      let newCampaign;
 
-          const validSelectedIds = comparedCreators.map((c) => (c._id ? c._id.toString() : c.id));
+      if (useTransaction) {
+        const createdArray = await Campaign.create(
+          [campaignPayload],
+          { session }
+        );
 
-          // Build historical creator snapshots for reporting
-          const creatorSnapshots = comparedCreators.map((c) => ({
-            channelId: c.channelId || c.platformId || (c._id ? c._id.toString() : c.id),
-            creatorName: c.name || c.channelName,
-            platform: c.platform || 'YouTube',
-            subscribers: c.subscribers || c.followersCount || 0,
-            averageViews: c.averageViews || 0,
-            averageLikes: c.averageLikes || 0,
-            averageComments: c.averageComments || 0,
-            engagementRate: parseFloat(c.engagementRate) || 0,
-            niche: c.niche || 'General',
-            productDomain: c.productDomain || productDomain || '',
-          }));
+        newCampaign = createdArray[0];
+      } else {
+        newCampaign =
+          await Campaign.create(campaignPayload);
+      }
 
-          // Step 2: Create Campaign Document
-          const campaignPayload = {
-            name,
-            productDomain,
-            objective,
-            budget: Number(budget) || 50000,
-            spent: 0,
-            reach: '0M',
-            impressions: '0M',
-            conversions: 0,
-            roi: '1.0x',
-            startDate: startDate ? new Date(startDate) : new Date(),
-            endDate: endDate ? new Date(endDate) : new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
-            targetGeography: targetGeography || 'North America & EU',
-            contentType: contentType || 'YouTube Video',
-            minAge: minAgeNum,
-            maxAge: maxAgeNum,
-            creatorsCount: validSelectedIds.length,
-            status: 'active',
-            selectedCreators: validSelectedIds.filter((id) => mongoose.Types.ObjectId.isValid(id)),
-            creatorSnapshots,
-          };
+      if (!newCampaign) {
+        throw new Error(
+          'Failed to create campaign record in database.'
+        );
+      }
 
-          let newCampaign = null;
+      // STEP 6: Cleanup ONLY after campaign succeeds
+      await influencerService.cleanupUnselectedComparedCreators(
+        validSelectedIds
+      );
 
-          if (mongoose.connection.readyState === 1) {
-            if (useTransaction) {
-              const createdArray = await Campaign.create([campaignPayload], { session });
-              newCampaign = createdArray[0];
-            } else {
-              newCampaign = await Campaign.create(campaignPayload);
-            }
-          } else {
-            newCampaign = { _id: `cmp_${Date.now()}`, ...campaignPayload };
-          }
+      // STEP 7: Commit transaction
+      if (useTransaction && session) {
+        await session.commitTransaction();
+        session.endSession();
+      }
 
-          if (!newCampaign) {
-            throw new Error('Failed to create campaign record in database.');
-          }
+      console.log(
+        '[CampaignService] Campaign created successfully:',
+        newCampaign._id
+      );
 
-          // Step 3: POST-CREATION CLEANUP (Execute ONLY after campaign creation succeeds!)
-          await influencerService.cleanupUnselectedComparedCreators(validSelectedIds);
+      return newCampaign;
 
-          if (useTransaction && session) {
-            await session.commitTransaction();
-            session.endSession();
-          }
+    } catch (error) {
+      // STEP 8: Rollback if something fails
+      if (useTransaction && session) {
+        await session.abortTransaction();
+        session.endSession();
+      }
 
-          return newCampaign;
-        } catch (error) {
-          // Step 4: ROLLBACK SAFETY - Do NOT delete any creators if campaign creation fails!
-          if (useTransaction && session) {
-            await session.abortTransaction();
-            session.endSession();
-          }
-          console.error('[CampaignService Error] Campaign creation failed, rolling back changes:', error.message);
-          throw error;
-        }
-      },
+      console.error(
+        '[CampaignService Error] Campaign creation failed:',
+        error.message
+      );
 
+      throw error;
+    }
+  },
   async getMetrics() {
-        try {
-          const activeCount = await Campaign.countDocuments({ status: 'active' });
-          return {
-            activeCampaigns: activeCount || 14,
-            campaignsGrowth: '+18.5%',
-            totalReach: '28.4M',
-            reachGrowth: '+24.2%',
-            avgRoi: '4.8x',
-            roiGrowth: '+0.6x',
-            aiMatchedCreators: 1240,
-            matchRate: '96.8%',
-          };
-        } catch (e) {
-          return {
-            activeCampaigns: 14,
-            campaignsGrowth: '+18.5%',
-            totalReach: '28.4M',
-            reachGrowth: '+24.2%',
-            avgRoi: '4.8x',
-            roiGrowth: '+0.6x',
-            aiMatchedCreators: 1240,
-            matchRate: '96.8%',
-          };
-        }
-      },
-    };
+    try {
+      const activeCount = await Campaign.countDocuments({ status: 'active' });
+      return {
+        activeCampaigns: activeCount || 14,
+        campaignsGrowth: '+18.5%',
+        totalReach: '28.4M',
+        reachGrowth: '+24.2%',
+        avgRoi: '4.8x',
+        roiGrowth: '+0.6x',
+        aiMatchedCreators: 1240,
+        matchRate: '96.8%',
+      };
+    } catch (e) {
+      return {
+        activeCampaigns: 14,
+        campaignsGrowth: '+18.5%',
+        totalReach: '28.4M',
+        reachGrowth: '+24.2%',
+        avgRoi: '4.8x',
+        roiGrowth: '+0.6x',
+        aiMatchedCreators: 1240,
+        matchRate: '96.8%',
+      };
+    }
+  },
+};

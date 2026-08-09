@@ -530,6 +530,11 @@ export const InfluencerRecommendations = () => {
                     </div>
                   </div>
 
+                  {/* Explanatory Formula Label */}
+                  <p className="text-[10px] font-mono text-on-surface-variant/70 mb-4 px-1 italic">
+                    Engagement Rate = [0.4 × (Views/Subscribers) + 0.4 × (Likes/Views) + 0.2 × (Comments/Views)] × 100
+                  </p>
+
                   {/* Matched Keywords Tags */}
                   {creator.matchedKeywords && creator.matchedKeywords.length > 0 && (
                     <div className="mb-4">
@@ -648,10 +653,15 @@ export const InfluencerRecommendations = () => {
                           </div>
                         </div>
 
-                        <div className="flex items-center gap-4 text-[10px] font-mono text-on-surface-variant pt-2 border-t border-outline/10">
-                          <span className="flex items-center gap-1"><Eye className="w-3 h-3 text-primary" /> {formatNumber(vid.viewCount)}</span>
-                          <span className="flex items-center gap-1"><ThumbsUp className="w-3 h-3 text-secondary" /> {formatNumber(vid.likeCount)}</span>
-                          <span className="flex items-center gap-1"><MessageSquare className="w-3 h-3 text-accent" /> {formatNumber(vid.commentCount)}</span>
+                        <div className="flex flex-wrap items-center justify-between text-[10px] font-mono text-on-surface-variant pt-2 border-t border-outline/10 gap-2">
+                          <div className="flex items-center gap-3">
+                            <span className="flex items-center gap-1"><Eye className="w-3 h-3 text-primary" /> {formatNumber(vid.views !== undefined && vid.views !== null ? vid.views : vid.viewCount)}</span>
+                            <span className="flex items-center gap-1"><ThumbsUp className="w-3 h-3 text-secondary" /> {formatNumber(vid.likes !== undefined && vid.likes !== null ? vid.likes : vid.likeCount)}</span>
+                            <span className="flex items-center gap-1"><MessageSquare className="w-3 h-3 text-accent" /> {formatNumber(vid.comments !== undefined && vid.comments !== null ? vid.comments : vid.commentCount)}</span>
+                          </div>
+                          <span className="font-bold text-primary px-2 py-0.5 rounded bg-primary/10 border border-primary/20">
+                            Eng: {vid.engagementRate !== undefined && vid.engagementRate !== null ? `${vid.engagementRate}%` : 'N/A'}
+                          </span>
                         </div>
                       </div>
                     ))}
