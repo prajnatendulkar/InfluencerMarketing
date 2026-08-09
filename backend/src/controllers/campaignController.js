@@ -3,7 +3,9 @@ import { ApiResponse, ApiError } from '../utils/apiError.js';
 
 export const getCampaigns = async (req, res, next) => {
   try {
-    const data = await campaignService.getAll();
+    const userId = req.user ? (req.user._id ? req.user._id.toString() : req.user.id) : null;
+    const teamId = req.user ? (req.user.brandId ? req.user.brandId.toString() : (req.user._id ? req.user._id.toString() : req.user.id)) : null;
+    const data = await campaignService.getAll(userId, teamId);
     res.status(200).json(new ApiResponse(200, data, 'Campaigns list retrieved'));
   } catch (error) {
     next(error);
@@ -12,7 +14,19 @@ export const getCampaigns = async (req, res, next) => {
 
 export const getCampaignById = async (req, res, next) => {
   try {
-    const data = await campaignService.getById(req.params.id);
+    const { id } = req.params;
+    if (!id || id === 'undefined' || id === 'null') {
+      return res.status(400).json(new ApiError(400, 'Invalid campaign ID parameter'));
+    }
+
+    const userId = req.user ? (req.user._id ? req.user._id.toString() : req.user.id) : null;
+    const teamId = req.user ? (req.user.brandId ? req.user.brandId.toString() : (req.user._id ? req.user._id.toString() : req.user.id)) : null;
+
+    const data = await campaignService.getById(id, userId, teamId);
+    if (!data) {
+      return res.status(404).json(new ApiError(404, 'Campaign not found'));
+    }
+
     res.status(200).json(new ApiResponse(200, data, 'Campaign report retrieved'));
   } catch (error) {
     next(error);
@@ -21,20 +35,25 @@ export const getCampaignById = async (req, res, next) => {
 
 export const createCampaign = async (req, res, next) => {
   try {
-    const { productDomain, minAge, maxAge, startDate, contentType, objective } = req.body;
+    const { productDomain, minAge, maxAge, startDate, objective, name } = req.body;
+    const userId = req.user ? (req.user._id ? req.user._id.toString() : req.user.id) : null;
 
-    // 1. Product Domain validation
-    const validDomains = ['Food', 'Fitness', 'Cosmetics'];
-    if (!productDomain || !validDomains.includes(productDomain)) {
-      throw new ApiError(400, 'Product Domain is required and must be one of Food, Fitness, Cosmetics');
+    // 1. Campaign Name validation
+    if (!name || typeof name !== 'string' || !name.trim()) {
+      throw new ApiError(400, 'Campaign Name is required');
     }
 
-    // 2. Objective validation
+    // 2. Product Domain validation
+    if (!productDomain || typeof productDomain !== 'string' || !productDomain.trim()) {
+      throw new ApiError(400, 'Product Domain is required');
+    }
+
+    // 3. Objective validation
     if (!objective || typeof objective !== 'string' || !objective.trim()) {
       throw new ApiError(400, 'Primary Campaign Objective is required');
     }
 
-    // 3. Age validation
+    // 4. Age validation
     const minAgeNum = Number(minAge);
     const maxAgeNum = Number(maxAge);
     if (isNaN(minAgeNum) || minAgeNum < 14 || minAgeNum > 100) {
@@ -47,31 +66,27 @@ export const createCampaign = async (req, res, next) => {
       throw new ApiError(400, 'Minimum target age cannot be greater than maximum target age');
     }
 
-    // 4. Start Date validation (minimum selectable date is current date)
+    // 5. Start Date validation (minimum selectable date is current date)
     if (startDate) {
       const start = new Date(startDate);
       const today = new Date();
       today.setHours(0, 0, 0, 0);
       if (isNaN(start.getTime()) || start < today) {
-        throw new ApiError(400, 'Start Date cannot be in the past. Minimum selectable date is the current date.');
+        throw new ApiError(400, 'Start Date cannot be in the past. Minimum selectable date is current date.');
       }
     }
 
-    // 5. Delivery Format / contentType validation
-    const validFormats = [
-      'Instagram Reel',
-      'Instagram Post',
-      'YouTube Video',
-      'YouTube Shorts',
-      'Twitter Post',
-      'Multi-Platform Bundle',
-    ];
-    if (contentType && !validFormats.includes(contentType)) {
-      throw new ApiError(400, `Delivery format must be one of: ${validFormats.join(', ')}`);
-    }
-
-    const data = await campaignService.create(req.body);
+    const data = await campaignService.create({ ...req.body, user: userId, userObj: req.user });
     res.status(201).json(new ApiResponse(201, data, 'Campaign created successfully'));
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const deleteCampaign = async (req, res, next) => {
+  try {
+    await campaignService.deleteCampaign(req.params.id, req.user);
+    res.status(200).json(new ApiResponse(200, true, 'Campaign deleted successfully'));
   } catch (error) {
     next(error);
   }
@@ -79,7 +94,9 @@ export const createCampaign = async (req, res, next) => {
 
 export const getDashboardMetrics = async (req, res, next) => {
   try {
-    const data = await campaignService.getMetrics();
+    const userId = req.user ? (req.user._id ? req.user._id.toString() : req.user.id) : null;
+    const teamId = req.user ? (req.user.brandId ? req.user.brandId.toString() : (req.user._id ? req.user._id.toString() : req.user.id)) : null;
+    const data = await campaignService.getMetrics(userId, teamId);
     res.status(200).json(new ApiResponse(200, data, 'Dashboard metrics retrieved'));
   } catch (error) {
     next(error);

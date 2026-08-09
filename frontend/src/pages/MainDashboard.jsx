@@ -8,6 +8,8 @@ import {
   Eye,
   Plus,
   ArrowUpRight,
+  PlusCircle,
+  FileSpreadsheet,
 } from 'lucide-react';
 import { MetricCard } from '../components/common/MetricCard';
 import { Button } from '../components/common/Button';
@@ -17,6 +19,7 @@ import { DataTable } from '../components/tables/DataTable';
 import { Badge } from '../components/common/Badge';
 import { MatchScorePill } from '../components/common/MatchScorePill';
 import { Avatar } from '../components/common/Avatar';
+import { EmptyState } from '../components/common/EmptyState';
 import { campaignService } from '../services/campaignService';
 import { influencerService } from '../services/influencerService';
 import { analyticsService } from '../services/analyticsService';
@@ -40,11 +43,11 @@ export const MainDashboard = () => {
           analyticsService.getPlatformAnalytics(),
         ]);
         setMetrics(m);
-        setCampaigns(c);
-        setRecommendedCreators(inf.slice(0, 3));
+        setCampaigns(c || []);
+        setRecommendedCreators((inf || []).slice(0, 3));
         setAnalytics(a);
       } catch (e) {
-        console.error(e);
+        console.error('[MainDashboard] Error loading dashboard datasets:', e);
       } finally {
         setIsLoading(false);
       }
@@ -59,7 +62,7 @@ export const MainDashboard = () => {
       sortable: true,
       cell: (row) => (
         <div className="flex flex-col">
-          <Link to={`/reports/${row.id}`} className="font-semibold text-on-surface hover:text-primary transition-colors">
+          <Link to={`/reports/${row._id || row.id}`} className="font-semibold text-on-surface hover:text-primary transition-colors">
             {row.name}
           </Link>
           <span className="text-[11px] text-on-surface-variant font-mono">{row.objective}</span>
@@ -83,26 +86,26 @@ export const MainDashboard = () => {
       sortable: true,
       cell: (row) => (
         <div className="font-mono text-xs">
-          <span className="text-on-surface font-semibold">${row.spent.toLocaleString()}</span>
-          <span className="text-on-surface-variant"> / ${row.budget.toLocaleString()}</span>
+          <span className="text-on-surface font-semibold">${(row.spent || 0).toLocaleString()}</span>
+          <span className="text-on-surface-variant"> / ${(row.budget || 0).toLocaleString()}</span>
         </div>
       ),
     },
     {
       header: 'Total Reach',
       accessor: 'reach',
-      cell: (row) => <span className="font-mono font-semibold text-secondary">{row.reach}</span>,
+      cell: (row) => <span className="font-mono font-semibold text-secondary">{row.reach || '0M'}</span>,
     },
     {
       header: 'ROI Multiplier',
       accessor: 'roi',
       sortable: true,
-      cell: (row) => <span className="font-mono font-bold text-tertiary">{row.roi}</span>,
+      cell: (row) => <span className="font-mono font-bold text-tertiary">{row.roi || '1.0x'}</span>,
     },
     {
       header: 'Action',
       cell: (row) => (
-        <Link to={`/reports/${row.id}`}>
+        <Link to={`/reports/${row._id || row.id}`}>
           <Button variant="ghost" size="sm">
             Report <ArrowUpRight className="w-3.5 h-3.5 ml-1" />
           </Button>
@@ -121,10 +124,10 @@ export const MainDashboard = () => {
             <Sparkles className="w-4 h-4 text-primary animate-pulse" />
           </div>
           <h1 className="text-2xl sm:text-3xl font-bold text-on-surface mt-1">
-            Welcome back, {user?.name || 'Alex'}
+            Welcome back, {user?.name || 'Brand Manager'}
           </h1>
           <p className="text-xs text-on-surface-variant font-mono mt-0.5">
-            Active Brand: <span className="text-primary font-semibold">{user?.brandName || 'Lumina Tech'}</span>
+            Active Brand: <span className="text-primary font-semibold">{user?.brandName || 'Brand Workspace'}</span>
           </p>
         </div>
 
@@ -146,31 +149,31 @@ export const MainDashboard = () => {
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <MetricCard
           title="Active Campaigns"
-          value={metrics?.activeCampaigns || '14'}
-          growth={metrics?.campaignsGrowth || '+18.5%'}
+          value={metrics ? metrics.activeCampaigns : 0}
+          growth={metrics?.campaignsGrowth || '0%'}
           icon={Award}
-          subtitle="vs last month"
+          subtitle="team active total"
         />
         <MetricCard
           title="Total Brand Reach"
-          value={metrics?.totalReach || '28.4M'}
-          growth={metrics?.reachGrowth || '+24.2%'}
+          value={metrics?.totalReach || '0.0M'}
+          growth={metrics?.reachGrowth || '0%'}
           icon={Eye}
-          subtitle="across 4 platforms"
+          subtitle="across campaign platforms"
         />
         <MetricCard
           title="Average Campaign ROI"
-          value={metrics?.avgRoi || '4.8x'}
-          growth={metrics?.roiGrowth || '+0.6x'}
+          value={metrics?.avgRoi || '0.0x'}
+          growth={metrics?.roiGrowth || '0.0x'}
           icon={TrendingUp}
-          subtitle="forecast score"
+          subtitle="forecast performance"
         />
         <MetricCard
-          title="AI Creators Matched"
-          value={metrics?.aiMatchedCreators || '1,240'}
-          growth={metrics?.matchRate || '96.8%'}
+          title="AI Creators Persisted"
+          value={metrics ? metrics.aiMatchedCreators : 0}
+          growth={metrics?.matchRate || '0%'}
           icon={Sparkles}
-          subtitle="match accuracy"
+          subtitle="team-scoped saved"
         />
       </div>
 
@@ -181,7 +184,7 @@ export const MainDashboard = () => {
             title="Monthly Audience Reach Growth (Millions)"
             data={analytics?.reachOverTime || []}
             dataKey="reach"
-            color="#c0c1ff"
+            color="#8b5cf6"
           />
         </div>
         <div>
@@ -193,56 +196,58 @@ export const MainDashboard = () => {
       </div>
 
       {/* Top AI Match Recommendations Bar */}
-      <div className="space-y-4">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <h3 className="text-base font-bold text-on-surface">Top AI Recommended Creators</h3>
-            <span className="text-xs font-mono text-tertiary bg-tertiary/10 px-2 py-0.5 rounded-full border border-tertiary/20">
-              Live Neural Scoring
-            </span>
+      {recommendedCreators.length > 0 && (
+        <div className="space-y-4">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <h3 className="text-base font-bold text-on-surface font-sans">Top Team Persisted Creators</h3>
+              <span className="text-xs font-mono text-tertiary bg-tertiary/10 px-2 py-0.5 rounded-full border border-tertiary/20">
+                Team Scoped
+              </span>
+            </div>
+            <Link to="/recommendations" className="text-xs font-mono text-primary hover:underline">
+              Discover More Creators →
+            </Link>
           </div>
-          <Link to="/recommendations" className="text-xs font-mono text-primary hover:underline">
-            View All ({metrics?.aiMatchedCreators}) →
-          </Link>
-        </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          {recommendedCreators.map((creator) => (
-            <div key={creator.id} className="glass-card rounded-xl p-4 border border-outline/20 flex flex-col justify-between">
-              <div className="flex items-start justify-between gap-3 mb-3">
-                <div className="flex items-center gap-3">
-                  <Avatar src={creator.avatar} name={creator.name} size="md" verified={creator.verified} />
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            {recommendedCreators.map((creator) => (
+              <div key={creator._id || creator.id} className="glass-card rounded-2xl p-4 border border-outline/20 flex flex-col justify-between">
+                <div className="flex items-start justify-between gap-3 mb-3">
+                  <div className="flex items-center gap-3">
+                    <Avatar src={creator.avatar} name={creator.name || creator.channelName} size="md" verified={creator.verified} />
+                    <div>
+                      <h4 className="font-bold text-sm text-on-surface">{creator.name || creator.channelName}</h4>
+                      <p className="text-xs font-mono text-on-surface-variant">{creator.handle || `@${creator.channelId}`}</p>
+                    </div>
+                  </div>
+                  <MatchScorePill score={creator.matchScore || 90} size="sm" />
+                </div>
+
+                <div className="grid grid-cols-2 gap-2 text-xs font-mono py-2 border-y border-outline/10 my-2">
                   <div>
-                    <h4 className="font-bold text-sm text-on-surface">{creator.name}</h4>
-                    <p className="text-xs font-mono text-on-surface-variant">{creator.handle}</p>
+                    <span className="text-[10px] text-on-surface-variant uppercase">Subscribers</span>
+                    <p className="font-semibold text-on-surface">{(creator.subscribers || 0).toLocaleString()}</p>
+                  </div>
+                  <div>
+                    <span className="text-[10px] text-on-surface-variant uppercase">Engagement</span>
+                    <p className="font-semibold text-tertiary">{creator.engagementRate || '0.0%'}</p>
                   </div>
                 </div>
-                <MatchScorePill score={creator.matchScore} size="sm" />
-              </div>
 
-              <div className="grid grid-cols-2 gap-2 text-xs font-mono py-2 border-y border-outline/10 my-2">
-                <div>
-                  <span className="text-[10px] text-on-surface-variant uppercase">Followers</span>
-                  <p className="font-semibold text-on-surface">{creator.followers}</p>
-                </div>
-                <div>
-                  <span className="text-[10px] text-on-surface-variant uppercase">Engagement</span>
-                  <p className="font-semibold text-tertiary">{creator.engagementRate}</p>
-                </div>
+                <Link to={`/influencers/${creator._id || creator.id}`}>
+                  <Button variant="ghost" size="sm" className="w-full justify-between mt-1">
+                    <span>View Details</span>
+                    <ArrowUpRight className="w-3.5 h-3.5" />
+                  </Button>
+                </Link>
               </div>
-
-              <Link to={`/influencers/${creator.id}`}>
-                <Button variant="ghost" size="sm" className="w-full justify-between mt-1">
-                  <span>View Details</span>
-                  <ArrowUpRight className="w-3.5 h-3.5" />
-                </Button>
-              </Link>
-            </div>
-          ))}
+            ))}
+          </div>
         </div>
-      </div>
+      )}
 
-      {/* Campaigns Table */}
+      {/* Campaigns Table or Clean Empty State */}
       <div className="space-y-4">
         <div className="flex items-center justify-between">
           <h3 className="text-base font-bold text-on-surface">Recent Active Campaigns</h3>
@@ -251,13 +256,23 @@ export const MainDashboard = () => {
           </Link>
         </div>
 
-        <DataTable
-          columns={campaignColumns}
-          data={campaigns}
-          isLoading={isLoading}
-          searchPlaceholder="Search active campaigns..."
-          itemsPerPage={5}
-        />
+        {campaigns.length > 0 ? (
+          <DataTable
+            columns={campaignColumns}
+            data={campaigns}
+            isLoading={isLoading}
+            searchPlaceholder="Search active campaigns..."
+            itemsPerPage={5}
+          />
+        ) : (
+          <EmptyState
+            title="No campaigns yet"
+            description="You have not created any marketing campaigns for your brand workspace."
+            actionText="Create Campaign"
+            onAction={() => window.location.href = '/campaigns/new'}
+            icon={FileSpreadsheet}
+          />
+        )}
       </div>
     </div>
   );

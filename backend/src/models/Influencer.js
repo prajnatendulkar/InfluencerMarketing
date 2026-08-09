@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 
 const influencerSchema = new mongoose.Schema(
   {
+    teamId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', index: true, required: false },
     name: { type: String, required: true },
     handle: { type: String, required: true },
     avatar: { type: String, default: '' },
@@ -43,16 +44,16 @@ const influencerSchema = new mongoose.Schema(
     dataSource: { type: String, default: 'youtube_api' },
     lastUpdated: { type: Date, default: Date.now },
 
-    // Lifecycle Status: 'compared' (in comparison list), 'selected' (in campaign), 'removed' (removed from comparison)
+    // Lifecycle Status: 'compared' (temporary in comparison), 'selected' (persisted in campaign), 'removed' (removed)
     comparisonStatus: {
       type: String,
       enum: ['compared', 'selected', 'removed'],
-      default: 'compared',
+      default: 'selected',
     },
   },
   { timestamps: true }
 );
 
-influencerSchema.index({ platform: 1, channelId: 1 }, { unique: false });
+influencerSchema.index({ teamId: 1, platform: 1, channelId: 1 }, { unique: false });
 
 export const Influencer = mongoose.model('Influencer', influencerSchema);

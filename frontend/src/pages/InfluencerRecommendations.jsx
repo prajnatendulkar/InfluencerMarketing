@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { useNavigate, useLocation, Link } from 'react-router-dom';
+import React, { useState } from 'react';
+import { useNavigate, useLocation } from 'react-router-dom';
 import {
   Search,
   GitCompare,
@@ -12,12 +12,11 @@ import {
   ThumbsUp,
   MessageSquare,
   Eye,
-  Calendar,
   RefreshCw,
   Filter,
   RotateCcw,
-  Target,
-  CheckCircle,
+  AlertCircle,
+  ChevronDown,
 } from 'lucide-react';
 import { Input } from '../components/common/Input';
 import { Select } from '../components/common/Select';
@@ -29,99 +28,92 @@ import { Modal } from '../components/common/Modal';
 import { youtubeService } from '../services/youtubeService';
 import { influencerService } from '../services/influencerService';
 import { useToast } from '../contexts/ToastContext';
+import { CREATOR_NICHES_GROUPED } from '../config/creatorNiches';
 
-// Centralized dynamic Creator Niche dictionary by Product Domain
-const NICHE_OPTIONS_BY_DOMAIN = {
-  Food: [
-    { label: 'All Food Niches', value: 'All Niches' },
-    { label: 'Cooking', value: 'Cooking' },
-    { label: 'Baking', value: 'Baking' },
-    { label: 'Food Reviews', value: 'Food Reviews' },
-    { label: 'Recipes', value: 'Recipes' },
-    { label: 'Restaurants', value: 'Restaurants' },
-    { label: 'Healthy Food', value: 'Healthy Food' },
-    { label: 'Street Food', value: 'Street Food' },
-    { label: 'Vegan Food', value: 'Vegan Food' },
-  ],
-  Fitness: [
-    { label: 'All Fitness Niches', value: 'All Niches' },
-    { label: 'Gym', value: 'Gym' },
-    { label: 'Workout', value: 'Workout' },
-    { label: 'Yoga', value: 'Yoga' },
-    { label: 'Running', value: 'Running' },
-    { label: 'Sports', value: 'Sports' },
-    { label: 'Weight Loss', value: 'Weight Loss' },
-    { label: 'Nutrition', value: 'Nutrition' },
-    { label: 'Bodybuilding', value: 'Bodybuilding' },
-  ],
-  Cosmetics: [
-    { label: 'All Cosmetics Niches', value: 'All Niches' },
-    { label: 'Makeup', value: 'Makeup' },
-    { label: 'Skincare', value: 'Skincare' },
-    { label: 'Beauty', value: 'Beauty' },
-    { label: 'Haircare', value: 'Haircare' },
-    { label: 'Fashion & Beauty', value: 'Fashion & Beauty' },
-    { label: 'Nail Art', value: 'Nail Art' },
-    { label: 'Personal Care', value: 'Personal Care' },
-  ],
-  'All Domains': [
-    { label: 'All Niches', value: 'All Niches' },
-    { label: 'Cooking', value: 'Cooking' },
-    { label: 'Baking', value: 'Baking' },
-    { label: 'Food Reviews', value: 'Food Reviews' },
-    { label: 'Recipes', value: 'Recipes' },
-    { label: 'Restaurants', value: 'Restaurants' },
-    { label: 'Healthy Food', value: 'Healthy Food' },
-    { label: 'Street Food', value: 'Street Food' },
-    { label: 'Vegan Food', value: 'Vegan Food' },
-    { label: 'Gym', value: 'Gym' },
-    { label: 'Workout', value: 'Workout' },
-    { label: 'Yoga', value: 'Yoga' },
-    { label: 'Running', value: 'Running' },
-    { label: 'Sports', value: 'Sports' },
-    { label: 'Weight Loss', value: 'Weight Loss' },
-    { label: 'Nutrition', value: 'Nutrition' },
-    { label: 'Bodybuilding', value: 'Bodybuilding' },
-    { label: 'Makeup', value: 'Makeup' },
-    { label: 'Skincare', value: 'Skincare' },
-    { label: 'Beauty', value: 'Beauty' },
-    { label: 'Haircare', value: 'Haircare' },
-    { label: 'Fashion & Beauty', value: 'Fashion & Beauty' },
-    { label: 'Nail Art', value: 'Nail Art' },
-    { label: 'Personal Care', value: 'Personal Care' },
-  ],
-};
+const PRODUCT_DOMAIN_OPTIONS = [
+  { label: 'All Product Domains', value: 'All Domains' },
+  { label: 'Food & Culinary', value: 'Food & Culinary' },
+  { label: 'Food Reviews', value: 'Food Reviews' },
+  { label: 'Cooking & Recipes', value: 'Cooking & Recipes' },
+  { label: 'Baking', value: 'Baking' },
+  { label: 'Restaurants', value: 'Restaurants' },
+  { label: 'Nutrition', value: 'Nutrition' },
+  { label: 'Fitness & Sports', value: 'Fitness & Sports' },
+  { label: 'Gym & Workout', value: 'Gym & Workout' },
+  { label: 'Sports', value: 'Sports' },
+  { label: 'Outdoor & Adventure', value: 'Outdoor & Adventure' },
+  { label: 'Health & Wellness', value: 'Health & Wellness' },
+  { label: 'Yoga & Meditation', value: 'Yoga & Meditation' },
+  { label: 'Mental Wellness', value: 'Mental Wellness' },
+  { label: 'Healthy Living', value: 'Healthy Living' },
+  { label: 'Beauty & Cosmetics', value: 'Beauty & Cosmetics' },
+  { label: 'Skincare', value: 'Skincare' },
+  { label: 'Makeup', value: 'Makeup' },
+  { label: 'Haircare', value: 'Haircare' },
+  { label: "Men's Grooming", value: "Men's Grooming" },
+  { label: 'Fashion & Apparel', value: 'Fashion & Apparel' },
+  { label: 'Streetwear', value: 'Streetwear' },
+  { label: 'Luxury Fashion', value: 'Luxury Fashion' },
+  { label: "Women's Fashion", value: "Women's Fashion" },
+  { label: "Men's Fashion", value: "Men's Fashion" },
+  { label: 'Jewelry & Accessories', value: 'Jewelry & Accessories' },
+  { label: 'Technology & Gadgets', value: 'Technology & Gadgets' },
+  { label: 'Consumer Electronics', value: 'Consumer Electronics' },
+  { label: 'Software & SaaS', value: 'Software & SaaS' },
+  { label: 'AI & Technology', value: 'AI & Technology' },
+  { label: 'Mobile & Apps', value: 'Mobile & Apps' },
+  { label: 'Gaming & Esports', value: 'Gaming & Esports' },
+  { label: 'Travel & Tourism', value: 'Travel & Tourism' },
+  { label: 'Automotive', value: 'Automotive' },
+  { label: 'Business & Entrepreneurship', value: 'Business & Entrepreneurship' },
+  { label: 'Finance & Investing', value: 'Finance & Investing' },
+  { label: 'Marketing & Advertising', value: 'Marketing & Advertising' },
+  { label: 'Real Estate', value: 'Real Estate' },
+  { label: 'Career & Jobs', value: 'Career & Jobs' },
+  { label: 'Education & Learning', value: 'Education & Learning' },
+  { label: 'Science', value: 'Science' },
+  { label: 'Knowledge', value: 'Knowledge' },
+  { label: 'Lifestyle', value: 'Lifestyle' },
+  { label: 'Parenting & Family', value: 'Parenting & Family' },
+  { label: 'Pets & Animals', value: 'Pets & Animals' },
+  { label: 'Home & Living', value: 'Home & Living' },
+  { label: 'Interior Design', value: 'Interior Design' },
+  { label: 'DIY & Crafts', value: 'DIY & Crafts' },
+  { label: 'Music', value: 'Music' },
+  { label: 'Entertainment', value: 'Entertainment' },
+  { label: 'Movies & TV', value: 'Movies & TV' },
+  { label: 'Comedy', value: 'Comedy' },
+  { label: 'Books & Literature', value: 'Books & Literature' },
+  { label: 'Photography', value: 'Photography' },
+  { label: 'Art & Design', value: 'Art & Design' },
+  { label: 'Personal Development', value: 'Personal Development' },
+  { label: 'Motivation', value: 'Motivation' },
+  { label: 'News & Current Affairs', value: 'News & Current Affairs' },
+  { label: 'Luxury & Premium', value: 'Luxury & Premium' },
+];
 
 export const InfluencerRecommendations = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const { success, error: toastError } = useToast();
 
+  // Results State (NO automatic fetching on mount)
+  const [hasSearched, setHasSearched] = useState(false);
   const [youtubeCreators, setYoutubeCreators] = useState([]);
-  const [influencers, setInfluencers] = useState([]);
   const [selectedIds, setSelectedIds] = useState(location.state?.ids || []);
 
-  // Filter Input States (Draft values before user clicks Apply Filters)
+  // Local Form Input States (Updated only via user actions; no onChange API calls)
   const [search, setSearch] = useState('');
-  const [platform, setPlatform] = useState('YouTube'); // Default to YouTube Data API
+  const [platform, setPlatform] = useState('YouTube');
   const [productDomain, setProductDomain] = useState('All Domains');
   const [niche, setNiche] = useState('All Niches');
 
-  // Applied Filter States (Passed to API upon clicking Apply Filters)
-  const [appliedFilters, setAppliedFilters] = useState({
-    search: '',
-    platform: 'YouTube',
-    productDomain: 'All Domains',
-    niche: 'All Niches',
-  });
-
   // Async & UI States
   const [loading, setLoading] = useState(false);
+  const [loadMoreLoading, setLoadMoreLoading] = useState(false);
   const [apiError, setApiError] = useState(null);
-
-  // Invite Modal State
-  const [inviteModalOpen, setInviteModalOpen] = useState(false);
-  const [selectedCreatorForInvite, setSelectedCreatorForInvite] = useState(null);
+  const [validationError, setValidationError] = useState(null);
+  const [nextPageToken, setNextPageToken] = useState(null);
 
   // Inspector Modal State
   const [inspectorModalOpen, setInspectorModalOpen] = useState(false);
@@ -129,90 +121,101 @@ export const InfluencerRecommendations = () => {
   const [inspectorTab, setInspectorTab] = useState('videos');
   const [ytVideos, setYtVideos] = useState([]);
   const [ytComments, setYtComments] = useState([]);
-  const [nextPageToken, setNextPageToken] = useState(null);
+  const [commentsNextPageToken, setCommentsNextPageToken] = useState(null);
   const [commentsDisabled, setCommentsDisabled] = useState(false);
   const [inspectorLoading, setInspectorLoading] = useState(false);
-
-  // Dynamically update available Niche options based on selected Product Domain
-  const currentNicheOptions = NICHE_OPTIONS_BY_DOMAIN[productDomain] || NICHE_OPTIONS_BY_DOMAIN['All Domains'];
 
   const handleProductDomainChange = (e) => {
     const newDomain = e.target.value;
     setProductDomain(newDomain);
-    setNiche('All Niches'); // Reset niche selection when product domain changes
+    setValidationError(null);
   };
 
-  // Main data fetch function triggered when Applied Filters update
-  useEffect(() => {
-    const fetchData = async () => {
-      setLoading(true);
-      setApiError(null);
-
-      try {
-        if (appliedFilters.platform === 'YouTube' || appliedFilters.platform === 'All') {
-          try {
-            const res = await youtubeService.getRecommendations({
-              productDomain: appliedFilters.productDomain === 'All Domains' ? '' : appliedFilters.productDomain,
-              niche: appliedFilters.niche === 'All Niches' ? '' : appliedFilters.niche,
-              search: appliedFilters.search.trim(),
-            });
-
-            setYoutubeCreators(res.creators || []);
-          } catch (ytErr) {
-            console.error('YouTube API Error:', ytErr);
-            const msg =
-              typeof ytErr === 'string'
-                ? ytErr
-                : ytErr.message || 'Unable to retrieve YouTube data. Please try again.';
-            setApiError(msg);
-            setYoutubeCreators([]);
-          }
-        } else {
-          setYoutubeCreators([]);
-        }
-
-        if (appliedFilters.platform !== 'YouTube') {
-          const standardData = await influencerService.getInfluencers({
-            search: appliedFilters.search,
-            platform: appliedFilters.platform,
-          });
-          setInfluencers(standardData);
-        } else {
-          setInfluencers([]);
-        }
-      } catch (err) {
-        console.error('Error fetching creator recommendations:', err);
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    fetchData();
-  }, [appliedFilters]);
-
-  // Action Handler: Apply Filters
-  const handleApplyFilters = (e) => {
+  // EXPLICIT ACTION HANDLER: Triggered ONLY when user clicks Apply Filters
+  const handleApplyFilters = async (e) => {
     if (e) e.preventDefault();
-    setAppliedFilters({
-      search: search.trim(),
-      platform,
-      productDomain,
-      niche,
-    });
+    setValidationError(null);
+    setApiError(null);
+
+    const trimmedSearch = search.trim();
+    const isDomainSelected = productDomain !== 'All Domains' && productDomain !== 'All';
+    const isNicheSelected = niche !== 'All Niches' && niche !== 'All';
+
+    // Validation: Require at least 1 meaningful search parameter before calling API
+    if (!trimmedSearch && !isDomainSelected && !isNicheSelected) {
+      setValidationError('Enter a creator name, keyword, or select a specific filter to search.');
+      return;
+    }
+
+    setLoading(true);
+    setHasSearched(true);
+
+    try {
+      if (platform === 'YouTube' || platform === 'All') {
+        const res = await youtubeService.getRecommendations({
+          productDomain: isDomainSelected ? productDomain : '',
+          niche: isNicheSelected ? niche : '',
+          search: trimmedSearch,
+        });
+
+        setYoutubeCreators(res.creators || []);
+        setNextPageToken(res.nextPageToken || null);
+      } else {
+        setYoutubeCreators([]);
+        setNextPageToken(null);
+      }
+    } catch (ytErr) {
+      console.error('YouTube API Search Error:', ytErr);
+      const msg =
+        typeof ytErr === 'string'
+          ? ytErr
+          : ytErr.message || 'Unable to retrieve YouTube creators right now. Please try again.';
+      setApiError(msg);
+      setYoutubeCreators([]);
+      setNextPageToken(null);
+    } finally {
+      setLoading(false);
+    }
   };
 
-  // Action Handler: Clear Filters
+  // EXPLICIT ACTION HANDLER: Load More (Paginated Requests)
+  const handleLoadMore = async () => {
+    if (!nextPageToken || loadMoreLoading) return;
+    setLoadMoreLoading(true);
+
+    const trimmedSearch = search.trim();
+    const isDomainSelected = productDomain !== 'All Domains' && productDomain !== 'All';
+    const isNicheSelected = niche !== 'All Niches' && niche !== 'All';
+
+    try {
+      const res = await youtubeService.getRecommendations({
+        productDomain: isDomainSelected ? productDomain : '',
+        niche: isNicheSelected ? niche : '',
+        search: trimmedSearch,
+        pageToken: nextPageToken,
+      });
+
+      const newCreators = res.creators || [];
+      setYoutubeCreators((prev) => [...prev, ...newCreators]);
+      setNextPageToken(res.nextPageToken || null);
+    } catch (err) {
+      toastError('Could not load more creators. Please try again.');
+    } finally {
+      setLoadMoreLoading(false);
+    }
+  };
+
+  // EXPLICIT ACTION HANDLER: Clear Filters
   const handleClearFilters = () => {
     setSearch('');
     setPlatform('YouTube');
     setProductDomain('All Domains');
     setNiche('All Niches');
-    setAppliedFilters({
-      search: '',
-      platform: 'YouTube',
-      productDomain: 'All Domains',
-      niche: 'All Niches',
-    });
+    setHasSearched(false);
+    setYoutubeCreators([]);
+    setApiError(null);
+    setValidationError(null);
+    setNextPageToken(null);
   };
 
   const toggleSelect = async (creator) => {
@@ -225,7 +228,7 @@ export const InfluencerRecommendations = () => {
         if (creator._id || creator.id) {
           await influencerService.removeFromCompare(creator._id || creator.id);
         }
-      } catch (e) {}
+      } catch (e) { }
     } else {
       try {
         const savedDoc = await influencerService.addToCompare(creator);
@@ -277,7 +280,7 @@ export const InfluencerRecommendations = () => {
         setYtComments([]);
       } else {
         setYtComments(pageTokenParam ? [...ytComments, ...(res.comments || [])] : res.comments || []);
-        setNextPageToken(res.nextPageToken || null);
+        setCommentsNextPageToken(res.nextPageToken || null);
       }
     } catch (err) {
       console.warn('Could not fetch channel comments:', err);
@@ -302,9 +305,9 @@ export const InfluencerRecommendations = () => {
             <Sparkles className="w-3 h-3" />
             <span>REAL YOUTUBE DATA API V3 & NICHE ENGINE</span>
           </div>
-          <h1 className="text-3xl font-bold text-on-surface tracking-tight">Influencer Recommendations</h1>
+          <h1 className="text-3xl font-bold text-on-surface tracking-tight">AI Creators & Influencer Search</h1>
           <p className="text-sm text-on-surface-variant mt-1 font-mono">
-            Audit & discover real YouTube creators filtered by Product Domain, Niche & Live Metadata
+            Discover real YouTube creators filtered by Product Domain, Niche & Live Metrics
           </p>
         </div>
 
@@ -316,14 +319,27 @@ export const InfluencerRecommendations = () => {
         )}
       </div>
 
+      {/* Validation Warning Alert */}
+      {validationError && (
+        <div className="bg-amber-500/10 border border-amber-500/30 rounded-2xl p-4 text-amber-200 flex items-center gap-3 text-xs font-mono backdrop-blur-md">
+          <AlertCircle className="w-5 h-5 text-amber-400 shrink-0" />
+          <p className="font-semibold">{validationError}</p>
+        </div>
+      )}
+
       {/* API Notice / Error Banner */}
       {apiError && (
-        <div className="bg-amber-500/10 border border-amber-500/30 rounded-2xl p-4 text-amber-200 flex items-start gap-3 text-xs font-mono backdrop-blur-md">
-          <AlertTriangle className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
-          <div>
-            <span className="font-bold uppercase text-amber-400 block mb-0.5">YouTube API Notice</span>
-            <p>{apiError}</p>
+        <div className="bg-amber-500/10 border border-amber-500/30 rounded-2xl p-4 text-amber-200 flex items-start justify-between gap-3 text-xs font-mono backdrop-blur-md">
+          <div className="flex items-start gap-3">
+            <AlertTriangle className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
+            <div>
+              <span className="font-bold uppercase text-amber-400 block mb-0.5">YouTube API Notice</span>
+              <p>{apiError}</p>
+            </div>
           </div>
+          <Button variant="outline" size="sm" onClick={handleApplyFilters} className="text-xs shrink-0">
+            <RefreshCw className="w-3.5 h-3.5 mr-1" /> Retry Search
+          </Button>
         </div>
       )}
 
@@ -337,9 +353,12 @@ export const InfluencerRecommendations = () => {
             </label>
             <Input
               icon={Search}
-              placeholder="e.g. Cooking, Gordon Ramsay, Gym..."
+              placeholder="e.g. Cooking, Gordon Ramsay, Gym, Tech..."
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setValidationError(null);
+              }}
             />
           </div>
 
@@ -350,7 +369,10 @@ export const InfluencerRecommendations = () => {
             </label>
             <Select
               value={platform}
-              onChange={(e) => setPlatform(e.target.value)}
+              onChange={(e) => {
+                setPlatform(e.target.value);
+                setValidationError(null);
+              }}
               options={[
                 { label: 'YouTube (Official API)', value: 'YouTube' },
                 { label: 'All Platforms', value: 'All' },
@@ -360,7 +382,7 @@ export const InfluencerRecommendations = () => {
             />
           </div>
 
-          {/* Product Domain Selector */}
+          {/* Expanded Product Domain Selector */}
           <div>
             <label className="block text-xs font-mono text-on-surface-variant mb-1 uppercase font-semibold">
               Product Domain
@@ -368,24 +390,22 @@ export const InfluencerRecommendations = () => {
             <Select
               value={productDomain}
               onChange={handleProductDomainChange}
-              options={[
-                { label: 'All Product Domains', value: 'All Domains' },
-                { label: 'Food & Culinary', value: 'Food' },
-                { label: 'Fitness & Sports', value: 'Fitness' },
-                { label: 'Cosmetics & Beauty', value: 'Cosmetics' },
-              ]}
+              options={PRODUCT_DOMAIN_OPTIONS}
             />
           </div>
 
-          {/* Creator Niche Selector (Dynamic) */}
+          {/* Grouped Canonical Creator Niche Selector */}
           <div>
             <label className="block text-xs font-mono text-on-surface-variant mb-1 uppercase font-semibold">
               Creator Niche
             </label>
             <Select
               value={niche}
-              onChange={(e) => setNiche(e.target.value)}
-              options={currentNicheOptions}
+              onChange={(e) => {
+                setNiche(e.target.value);
+                setValidationError(null);
+              }}
+              options={CREATOR_NICHES_GROUPED}
             />
           </div>
         </div>
@@ -403,27 +423,42 @@ export const InfluencerRecommendations = () => {
             Clear Filters
           </Button>
 
-          <Button type="submit" variant="primary" size="sm" className="shadow-glow-primary px-6">
+          <Button type="submit" variant="primary" size="sm" loading={loading} className="shadow-glow-primary px-6">
             <Filter className="w-4 h-4 mr-1.5" />
             Apply Filters
           </Button>
         </div>
       </form>
 
-      {/* Results Header */}
-      <div className="flex items-center justify-between">
-        <p className="text-xs font-mono text-on-surface-variant">
-          Showing <span className="font-bold text-primary">{youtubeCreators.length || influencers.length}</span> real creator records
-        </p>
+      {/* State A: Initial Load State (No search performed yet) */}
+      {!hasSearched && !loading && (
+        <div className="text-center py-16 bg-surface-container/40 border border-outline/20 rounded-3xl p-8 backdrop-blur-md max-w-2xl mx-auto space-y-4">
+          <div className="w-16 h-16 rounded-full bg-primary/10 border border-primary/20 flex items-center justify-center mx-auto text-primary">
+            <Youtube className="w-8 h-8" />
+          </div>
+          <h3 className="text-xl font-bold text-on-surface">Search YouTube creators</h3>
+          <p className="text-xs text-on-surface-variant font-mono leading-relaxed max-w-md mx-auto">
+            Enter a creator name or keyword and apply filters to discover real YouTube creators.
+          </p>
+        </div>
+      )}
 
-        {appliedFilters.productDomain !== 'All Domains' && (
-          <Badge variant="primary" className="font-mono text-xs">
-            Domain: {appliedFilters.productDomain}
-          </Badge>
-        )}
-      </div>
+      {/* Results Header (Rendered after a search is executed) */}
+      {hasSearched && !loading && (
+        <div className="flex items-center justify-between">
+          <p className="text-xs font-mono text-on-surface-variant">
+            Showing <span className="font-bold text-primary">{youtubeCreators.length}</span> real creator records
+          </p>
 
-      {/* Loading Skeleton */}
+          {productDomain !== 'All Domains' && (
+            <Badge variant="primary" className="font-mono text-xs">
+              Domain: {productDomain}
+            </Badge>
+          )}
+        </div>
+      )}
+
+      {/* State B: Loading Skeleton */}
       {loading && (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           {[1, 2, 3, 4, 5, 6].map((i) => (
@@ -432,8 +467,8 @@ export const InfluencerRecommendations = () => {
         </div>
       )}
 
-      {/* No Results Empty State (No Dummy Data Fallback) */}
-      {!loading && youtubeCreators.length === 0 && influencers.length === 0 && (
+      {/* State C: Empty Results State (Search executed but 0 creators returned) */}
+      {hasSearched && !loading && !apiError && youtubeCreators.length === 0 && (
         <div className="text-center py-16 bg-surface-container/40 border border-outline/20 rounded-3xl p-8 backdrop-blur-md max-w-2xl mx-auto space-y-4">
           <div className="w-16 h-16 rounded-full bg-surface-container-high border border-outline/30 flex items-center justify-center mx-auto text-on-surface-variant">
             <Youtube className="w-8 h-8 text-primary" />
@@ -449,129 +484,150 @@ export const InfluencerRecommendations = () => {
         </div>
       )}
 
-      {/* YouTube Creator Cards */}
-      {!loading && youtubeCreators.length > 0 && (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {youtubeCreators.map((creator) => {
-            const isSelected = selectedIds.includes(creator.id || creator.channelId);
-            const confidencePct = Math.round((creator.nicheConfidence || 0.88) * 100);
+      {/* State D: Success YouTube Creator Cards */}
+      {hasSearched && !loading && youtubeCreators.length > 0 && (
+        <div className="space-y-8">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            {youtubeCreators.map((creator) => {
+              const isSelected = selectedIds.includes(creator.id || creator.channelId);
+              const confidencePct = Math.round((creator.categoryConfidence || creator.nicheConfidence || 0.88) * 100);
 
-            return (
-              <div
-                key={creator.id || creator.channelId}
-                className={`group relative rounded-3xl bg-surface-container/70 border transition-all duration-300 p-6 flex flex-col justify-between shadow-glass backdrop-blur-xl hover:border-primary/50 ${
-                  isSelected ? 'border-primary ring-1 ring-primary/40 bg-surface-container-high/60' : 'border-outline/20'
-                }`}
-              >
-                <div>
-                  {/* Card Top Header */}
-                  <div className="flex items-start justify-between gap-3 mb-4">
-                    <div className="flex items-center gap-3">
-                      <Avatar src={creator.thumbnail} name={creator.channelName} size="lg" verified />
-                      <div>
-                        <h3 className="font-bold text-base text-on-surface group-hover:text-primary transition-colors line-clamp-1">
-                          {creator.channelName}
-                        </h3>
-                        <p className="text-xs font-mono text-on-surface-variant">{creator.username || creator.handle}</p>
+              return (
+                <div
+                  key={creator.id || creator.channelId}
+                  className={`group relative rounded-3xl bg-surface-container/70 border transition-all duration-300 p-6 flex flex-col justify-between shadow-glass backdrop-blur-xl hover:border-primary/50 ${isSelected ? 'border-primary ring-1 ring-primary/40 bg-surface-container-high/60' : 'border-outline/20'
+                    }`}
+                >
+                  <div>
+                    {/* Card Top Header */}
+                    <div className="flex items-start justify-between gap-3 mb-4">
+                      <div className="flex items-center gap-3">
+                        <Avatar src={creator.thumbnail} name={creator.channelName} size="lg" verified />
+                        <div>
+                          <h3 className="font-bold text-base text-on-surface group-hover:text-primary transition-colors line-clamp-1">
+                            {creator.channelName}
+                          </h3>
+                          <p className="text-xs font-mono text-on-surface-variant">{creator.username || creator.handle}</p>
+                        </div>
                       </div>
+
+                      <MatchScorePill score={confidencePct} />
                     </div>
 
-                    <MatchScorePill score={confidencePct} />
-                  </div>
-
-                  {/* Creator Tags */}
-                  <div className="flex flex-wrap gap-2 mb-4">
-                    <Badge variant="primary" className="text-xs font-mono flex items-center gap-1">
-                      <Youtube className="w-3 h-3 text-red-500" />
-                      <span>YouTube</span>
-                    </Badge>
-
-                    {creator.productDomain && (
-                      <Badge variant="outline" className="text-xs font-mono text-secondary border-secondary/30">
-                        {creator.productDomain}
+                    {/* Creator Tags & Secondary Domains */}
+                    <div className="flex flex-wrap gap-2 mb-4">
+                      <Badge variant="primary" className="text-xs font-mono flex items-center gap-1">
+                        <Youtube className="w-3 h-3 text-red-500" />
+                        <span>YouTube</span>
                       </Badge>
-                    )}
 
-                    <Badge variant="surface" className="text-xs font-mono">
-                      {creator.niche || 'General'}
-                    </Badge>
-                  </div>
+                      {creator.primaryProductDomain && (
+                        <Badge variant="outline" className="text-xs font-mono text-secondary border-secondary/30">
+                          {creator.primaryProductDomain}
+                        </Badge>
+                      )}
 
-                  {/* Real Metrics Grid */}
-                  <div className="grid grid-cols-2 gap-3 p-3 rounded-2xl bg-surface-container-high/40 border border-outline/10 text-xs font-mono mb-4">
-                    <div>
-                      <p className="text-on-surface-variant text-[10px] uppercase">Subscribers</p>
-                      <p className="font-bold text-on-surface text-sm">{formatNumber(creator.subscribers)}</p>
+                      {creator.secondaryProductDomains && creator.secondaryProductDomains.length > 0 && (
+                        <Badge variant="surface" className="text-xs font-mono text-on-surface-variant">
+                          + {creator.secondaryProductDomains[0]}
+                        </Badge>
+                      )}
+
+                      <Badge variant="surface" className="text-xs font-mono">
+                        {creator.niche || 'General'}
+                      </Badge>
                     </div>
 
-                    <div>
-                      <p className="text-on-surface-variant text-[10px] uppercase">Total Views</p>
-                      <p className="font-bold text-on-surface text-sm">{formatNumber(creator.totalViews)}</p>
-                    </div>
+                    {/* Real Metrics Grid */}
+                    <div className="grid grid-cols-2 gap-3 p-3 rounded-2xl bg-surface-container-high/40 border border-outline/10 text-xs font-mono mb-4">
+                      <div>
+                        <p className="text-on-surface-variant text-[10px] uppercase">Subscribers</p>
+                        <p className="font-bold text-on-surface text-sm">{formatNumber(creator.subscribers)}</p>
+                      </div>
 
-                    <div>
-                      <p className="text-on-surface-variant text-[10px] uppercase">Avg Views</p>
-                      <p className="font-bold text-on-surface text-sm">{formatNumber(creator.averageViews)}</p>
-                    </div>
+                      <div>
+                        <p className="text-on-surface-variant text-[10px] uppercase">Total Views</p>
+                        <p className="font-bold text-on-surface text-sm">{formatNumber(creator.totalViews)}</p>
+                      </div>
 
-                    <div>
-                      <p className="text-on-surface-variant text-[10px] uppercase">Engagement</p>
-                      <p className="font-bold text-primary text-sm">{creator.engagementRate || 0}%</p>
-                    </div>
+                      <div>
+                        <p className="text-on-surface-variant text-[10px] uppercase">Avg Views</p>
+                        <p className="font-bold text-on-surface text-sm">{formatNumber(creator.averageViews)}</p>
+                      </div>
 
-                    <div>
-                      <p className="text-on-surface-variant text-[10px] uppercase">Avg Likes</p>
-                      <p className="font-bold text-on-surface text-sm">{formatNumber(creator.averageLikes)}</p>
-                    </div>
+                      <div>
+                        <p className="text-on-surface-variant text-[10px] uppercase">Engagement</p>
+                        <p className="font-bold text-primary text-sm">{creator.engagementRate || 0}%</p>
+                      </div>
 
-                    <div>
-                      <p className="text-on-surface-variant text-[10px] uppercase">Avg Comments</p>
-                      <p className="font-bold text-on-surface text-sm">{formatNumber(creator.averageComments)}</p>
-                    </div>
-                  </div>
+                      <div>
+                        <p className="text-on-surface-variant text-[10px] uppercase">Avg Likes</p>
+                        <p className="font-bold text-on-surface text-sm">{formatNumber(creator.averageLikes)}</p>
+                      </div>
 
-                  {/* Explanatory Formula Label */}
-                  <p className="text-[10px] font-mono text-on-surface-variant/70 mb-4 px-1 italic">
-                    Engagement Rate = [0.4 × (Views/Subscribers) + 0.4 × (Likes/Views) + 0.2 × (Comments/Views)] × 100
-                  </p>
-
-                  {/* Matched Keywords Tags */}
-                  {creator.matchedKeywords && creator.matchedKeywords.length > 0 && (
-                    <div className="mb-4">
-                      <p className="text-[10px] font-mono text-on-surface-variant uppercase mb-1">Matched Signal Keywords:</p>
-                      <div className="flex flex-wrap gap-1">
-                        {creator.matchedKeywords.slice(0, 4).map((kw, idx) => (
-                          <span key={idx} className="px-2 py-0.5 rounded-full bg-primary/10 border border-primary/20 text-[10px] font-mono text-primary">
-                            #{kw}
-                          </span>
-                        ))}
+                      <div>
+                        <p className="text-on-surface-variant text-[10px] uppercase">Avg Comments</p>
+                        <p className="font-bold text-on-surface text-sm">{formatNumber(creator.averageComments)}</p>
                       </div>
                     </div>
-                  )}
-                </div>
 
-                {/* Card Action Buttons */}
-                <div className="space-y-2 pt-2 border-t border-outline/10">
-                  <div className="flex items-center gap-2">
-                    <Button
-                      variant={isSelected ? 'secondary' : 'outline'}
-                      size="sm"
-                      onClick={() => toggleSelect(creator)}
-                      className="flex-1"
-                    >
-                      {isSelected ? <Check className="w-4 h-4 mr-1 text-primary" /> : <Plus className="w-4 h-4 mr-1" />}
-                      {isSelected ? 'Selected' : 'Compare'}
-                    </Button>
+                    {/* Explanatory Formula Label */}
+                    <p className="text-[10px] font-mono text-on-surface-variant/70 mb-4 px-1 italic">
+                      Engagement Rate = [0.4 × (Views/Subscribers) + 0.4 × (Likes/Views) + 0.2 × (Comments/Views)] × 100
+                    </p>
 
-                    <Button variant="ghost" size="sm" onClick={() => openInspector(creator)}>
-                      <Eye className="w-4 h-4 mr-1 text-secondary" />
-                      Inspect
-                    </Button>
+                    {/* Matched Keywords Tags */}
+                    {creator.matchedKeywords && creator.matchedKeywords.length > 0 && (
+                      <div className="mb-4">
+                        <p className="text-[10px] font-mono text-on-surface-variant uppercase mb-1">Matched Signal Keywords:</p>
+                        <div className="flex flex-wrap gap-1">
+                          {creator.matchedKeywords.slice(0, 4).map((kw, idx) => (
+                            <span key={idx} className="px-2 py-0.5 rounded-full bg-primary/10 border border-primary/20 text-[10px] font-mono text-primary">
+                              #{kw}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Card Action Buttons */}
+                  <div className="space-y-2 pt-2 border-t border-outline/10">
+                    <div className="flex items-center gap-2">
+                      <Button
+                        variant={isSelected ? 'secondary' : 'outline'}
+                        size="sm"
+                        onClick={() => toggleSelect(creator)}
+                        className="flex-1"
+                      >
+                        {isSelected ? <Check className="w-4 h-4 mr-1 text-primary" /> : <Plus className="w-4 h-4 mr-1" />}
+                        {isSelected ? 'Selected' : 'Compare'}
+                      </Button>
+
+                      <Button variant="ghost" size="sm" onClick={() => openInspector(creator)}>
+                        <Eye className="w-4 h-4 mr-1 text-secondary" />
+                        Inspect
+                      </Button>
+                    </div>
                   </div>
                 </div>
-              </div>
-            );
-          })}
+              );
+            })}
+          </div>
+
+          {/* Pagination: Load More Creators Button */}
+          {nextPageToken && (
+            <div className="text-center pt-4">
+              <Button
+                variant="outline"
+                onClick={handleLoadMore}
+                loading={loadMoreLoading}
+                className="font-mono text-xs shadow-md px-8"
+              >
+                <ChevronDown className="w-4 h-4 mr-1.5" /> Load More Creators
+              </Button>
+            </div>
+          )}
         </div>
       )}
 
@@ -603,7 +659,7 @@ export const InfluencerRecommendations = () => {
                 <div className="flex gap-4 text-xs font-mono text-on-surface-variant mt-1">
                   <span>Subscribers: <strong className="text-on-surface">{formatNumber(selectedYtCreator.subscribers)}</strong></span>
                   <span>Total Views: <strong className="text-on-surface">{formatNumber(selectedYtCreator.totalViews)}</strong></span>
-                  <span>Domain Match: <strong className="text-secondary">{selectedYtCreator.productDomain || 'N/A'}</strong></span>
+                  <span>Domain Match: <strong className="text-secondary">{selectedYtCreator.primaryProductDomain || selectedYtCreator.productDomain || 'N/A'}</strong></span>
                 </div>
               </div>
             </div>
@@ -612,9 +668,8 @@ export const InfluencerRecommendations = () => {
             <div className="flex border-b border-outline/20">
               <button
                 onClick={() => setInspectorTab('videos')}
-                className={`px-4 py-2 text-xs font-mono font-bold border-b-2 transition-colors ${
-                  inspectorTab === 'videos' ? 'border-primary text-primary' : 'border-transparent text-on-surface-variant'
-                }`}
+                className={`px-4 py-2 text-xs font-mono font-bold border-b-2 transition-colors ${inspectorTab === 'videos' ? 'border-primary text-primary' : 'border-transparent text-on-surface-variant'
+                  }`}
               >
                 Top Recent Videos ({ytVideos.length})
               </button>
@@ -624,9 +679,8 @@ export const InfluencerRecommendations = () => {
                   setInspectorTab('comments');
                   if (ytComments.length === 0) loadChannelComments();
                 }}
-                className={`px-4 py-2 text-xs font-mono font-bold border-b-2 transition-colors ${
-                  inspectorTab === 'comments' ? 'border-primary text-primary' : 'border-transparent text-on-surface-variant'
-                }`}
+                className={`px-4 py-2 text-xs font-mono font-bold border-b-2 transition-colors ${inspectorTab === 'comments' ? 'border-primary text-primary' : 'border-transparent text-on-surface-variant'
+                  }`}
               >
                 Real Channel Comments ({ytComments.length})
               </button>
@@ -692,11 +746,11 @@ export const InfluencerRecommendations = () => {
                       </div>
                     ))}
 
-                    {nextPageToken && (
+                    {commentsNextPageToken && (
                       <Button
                         variant="outline"
                         size="sm"
-                        onClick={() => loadChannelComments(nextPageToken)}
+                        onClick={() => loadChannelComments(commentsNextPageToken)}
                         className="w-full text-xs font-mono"
                       >
                         Load More Comments

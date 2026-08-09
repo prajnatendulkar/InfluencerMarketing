@@ -22,11 +22,25 @@ export const Select = forwardRef(
             } ${error ? 'border-error' : ''} ${className}`}
             {...props}
           >
-            {options.map((opt) => (
-              <option key={opt.value} value={opt.value} className="bg-surface-container-high text-on-surface">
-                {opt.label}
-              </option>
-            ))}
+            {options.map((opt, idx) => {
+              if (opt.group && Array.isArray(opt.options)) {
+                return (
+                  <optgroup key={idx} label={opt.group} className="bg-surface-container-high text-primary font-bold">
+                    {opt.options.map((subOpt) => (
+                      <option key={subOpt.value} value={subOpt.value} className="bg-surface-container text-on-surface font-normal">
+                        {subOpt.label}
+                      </option>
+                    ))}
+                  </optgroup>
+                );
+              }
+
+              return (
+                <option key={opt.value || idx} value={opt.value} className="bg-surface-container-high text-on-surface">
+                  {opt.label}
+                </option>
+              );
+            })}
           </select>
           <div className="absolute right-3 pointer-events-none text-on-surface-variant">
             <svg className="w-4 h-4 fill-current" viewBox="0 0 20 20">

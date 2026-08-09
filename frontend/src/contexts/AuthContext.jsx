@@ -11,6 +11,7 @@ const AuthContext = createContext({
   loginWithGoogleToken: async () => {},
   completeBrandProfile: async () => {},
   updateProfile: async () => {},
+  setAuthSession: () => {},
 });
 
 export const AuthProvider = ({ children }) => {
@@ -20,20 +21,67 @@ export const AuthProvider = ({ children }) => {
   useEffect(() => {
     const initAuth = async () => {
       const token = localStorage.getItem('influxai_token');
+      const refreshToken = localStorage.getItem('influxai_refresh_token');
+      const cachedUser = localStorage.getItem('influxai_user');
+
       if (token) {
+        // Step 1: Immediately restore cached user to prevent page flickering / premature redirect
+        if (cachedUser) {
+          try {
+            setUser(JSON.parse(cachedUser));
+          } catch (e) {}
+        }
+
+        // Step 2: Validate token with backend /auth/me
         try {
           const userData = await authService.getCurrentUser();
-          setUser(userData);
-          localStorage.setItem('influxai_user', JSON.stringify(userData));
+          if (userData) {
+            setUser(userData);
+            localStorage.setItem('influxai_user', JSON.stringify(userData));
+          }
         } catch (err) {
           console.warn('[AuthContext] Token verification failed:', err.message);
-          localStorage.removeItem('influxai_token');
-          localStorage.removeItem('influxai_user');
-          setUser(null);
+
+          // Step 3: Attempt refresh token if available before logging out
+          if (refreshToken) {
+            try {
+              const refreshData = await authService.refreshToken(refreshToken);
+              const refreshedUser = refreshData?.user || refreshData;
+              const newAccessToken = refreshData?.accessToken;
+              const newRefreshToken = refreshData?.refreshToken;
+
+              if (refreshedUser && newAccessToken) {
+                setUser(refreshedUser);
+                localStorage.setItem('influxai_user', JSON.stringify(refreshedUser));
+                localStorage.setItem('influxai_token', newAccessToken);
+                if (newRefreshToken) localStorage.setItem('influxai_refresh_token', newRefreshToken);
+              }
+            } catch (refreshErr) {
+              console.warn('[AuthContext] Refresh token expired:', refreshErr.message);
+              localStorage.removeItem('influxai_token');
+              localStorage.removeItem('influxai_refresh_token');
+              localStorage.removeItem('influxai_user');
+              setUser(null);
+            }
+          } else {
+            // Only clear session if token is truly rejected (401)
+            const isUnauthenticated =
+              err.statusCode === 401 ||
+              err.status === 401 ||
+              (err.message && err.message.toLowerCase().includes('unauthorized'));
+
+            if (isUnauthenticated) {
+              localStorage.removeItem('influxai_token');
+              localStorage.removeItem('influxai_refresh_token');
+              localStorage.removeItem('influxai_user');
+              setUser(null);
+            }
+          }
         }
       } else {
         setUser(null);
       }
+
       setLoading(false);
     };
 
@@ -46,7 +94,8 @@ export const AuthProvider = ({ children }) => {
       const data = await authService.login(email, password);
       setUser(data.user);
       localStorage.setItem('influxai_user', JSON.stringify(data.user));
-      localStorage.setItem('influxai_token', data.accessToken);
+      if (data.accessToken) localStorage.setItem('influxai_token', data.accessToken);
+      if (data.refreshToken) localStorage.setItem('influxai_refresh_token', data.refreshToken);
       setLoading(false);
       return data;
     } catch (err) {
@@ -61,7 +110,8 @@ export const AuthProvider = ({ children }) => {
       const data = await authService.register(name, email, password, brandName);
       setUser(data.user);
       localStorage.setItem('influxai_user', JSON.stringify(data.user));
-      localStorage.setItem('influxai_token', data.accessToken);
+      if (data.accessToken) localStorage.setItem('influxai_token', data.accessToken);
+      if (data.refreshToken) localStorage.setItem('influxai_refresh_token', data.refreshToken);
       setLoading(false);
       return data;
     } catch (err) {
@@ -76,15 +126,16 @@ export const AuthProvider = ({ children }) => {
       const data = await authService.googleAuth(idToken);
       const payload = data?.data || data;
       const userData = payload?.user || data?.user;
-      const token = payload?.accessToken || data?.accessToken;
+      const accessToken = payload?.accessToken || data?.accessToken;
+      const refreshToken = payload?.refreshToken || data?.refreshToken;
 
       setUser(userData);
       if (userData) localStorage.setItem('influxai_user', JSON.stringify(userData));
-      if (token && token !== 'undefined' && token !== 'null') {
-        localStorage.setItem('influxai_token', token);
-        console.log('[Auth Dev Log] Token stored on frontend: YES');
-      } else {
-        console.log('[Auth Dev Log] Token stored on frontend: NO');
+      if (accessToken && accessToken !== 'undefined' && accessToken !== 'null') {
+        localStorage.setItem('influxai_token', accessToken);
+      }
+      if (refreshToken && refreshToken !== 'undefined' && refreshToken !== 'null') {
+        localStorage.setItem('influxai_refresh_token', refreshToken);
       }
 
       setLoading(false);
@@ -101,13 +152,16 @@ export const AuthProvider = ({ children }) => {
       const data = await authService.completeProfile(profileData);
       const payload = data?.data || data;
       const userData = payload?.user || data?.user;
-      const token = payload?.accessToken || data?.accessToken;
+      const accessToken = payload?.accessToken || data?.accessToken;
+      const refreshToken = payload?.refreshToken || data?.refreshToken;
 
       setUser(userData);
       if (userData) localStorage.setItem('influxai_user', JSON.stringify(userData));
-      if (token && token !== 'undefined' && token !== 'null') {
-        localStorage.setItem('influxai_token', token);
-        console.log('[Auth Dev Log] Token stored on frontend: YES');
+      if (accessToken && accessToken !== 'undefined' && accessToken !== 'null') {
+        localStorage.setItem('influxai_token', accessToken);
+      }
+      if (refreshToken && refreshToken !== 'undefined' && refreshToken !== 'null') {
+        localStorage.setItem('influxai_refresh_token', refreshToken);
       }
 
       setLoading(false);
@@ -122,6 +176,7 @@ export const AuthProvider = ({ children }) => {
     setUser(null);
     localStorage.removeItem('influxai_user');
     localStorage.removeItem('influxai_token');
+    localStorage.removeItem('influxai_refresh_token');
   };
 
   const updateProfile = async (updatedFields) => {
@@ -131,14 +186,14 @@ export const AuthProvider = ({ children }) => {
     return updated;
   };
 
-  const setAuthSession = (userData, token) => {
+  const setAuthSession = (userData, accessToken, refreshToken) => {
     setUser(userData);
     if (userData) localStorage.setItem('influxai_user', JSON.stringify(userData));
-    if (token && token !== 'undefined' && token !== 'null') {
-      localStorage.setItem('influxai_token', token);
-      console.log('[Auth Dev Log] Token stored on frontend: YES');
-    } else {
-      console.log('[Auth Dev Log] Token stored on frontend: NO');
+    if (accessToken && accessToken !== 'undefined' && accessToken !== 'null') {
+      localStorage.setItem('influxai_token', accessToken);
+    }
+    if (refreshToken && refreshToken !== 'undefined' && refreshToken !== 'null') {
+      localStorage.setItem('influxai_refresh_token', refreshToken);
     }
   };
 

@@ -3,13 +3,9 @@ import { NavLink } from 'react-router-dom';
 import {
   LayoutDashboard,
   Users,
-  GitCompare,
   PlusCircle,
-  BarChart3,
   FileSpreadsheet,
   UserCheck,
-  ShieldCheck,
-  Cpu,
   Sparkles,
 } from 'lucide-react';
 
@@ -17,13 +13,9 @@ export const Sidebar = ({ isOpen, onClose }) => {
   const navItems = [
     { label: 'Dashboard', path: '/dashboard', icon: LayoutDashboard },
     { label: 'AI Creators', path: '/recommendations', icon: Users, badge: 'AI' },
-    { label: 'Compare Creators', path: '/compare', icon: GitCompare },
     { label: 'Create Campaign', path: '/campaigns/new', icon: PlusCircle },
-    { label: 'AI Processing', path: '/ai-processing', icon: Cpu },
     { label: 'Campaign Report', path: '/reports/cmp_101', icon: FileSpreadsheet },
-    { label: 'Platform Analytics', path: '/analytics', icon: BarChart3 },
     { label: 'Brand Profile', path: '/profile', icon: UserCheck },
-    { label: 'Admin Console', path: '/admin', icon: ShieldCheck },
   ];
 
   return (

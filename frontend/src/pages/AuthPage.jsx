@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -47,6 +47,9 @@ export const AuthPage = () => {
   const { login, register, loginWithGoogleToken, setAuthSession } = useAuth();
   const { success, error: toastError } = useToast();
   const navigate = useNavigate();
+  const location = useLocation();
+
+  const redirectPath = location.state?.from?.pathname || '/dashboard';
 
   // Check URL parameters for Google OAuth callback redirect
   React.useEffect(() => {
@@ -73,13 +76,13 @@ export const AuthPage = () => {
           navigate('/complete-profile');
         } else {
           success(`Logged in with Google as ${parsedUser.name}!`);
-          navigate('/dashboard');
+          navigate(redirectPath);
         }
       } catch (err) {
         console.error('Failed to parse URL user parameter:', err);
       }
     }
-  }, []);
+  }, [navigate, redirectPath, setAuthSession, success, toastError]);
 
   const loginForm = useForm({
     resolver: zodResolver(loginSchema),
@@ -107,7 +110,7 @@ export const AuthPage = () => {
         navigate('/complete-profile');
       } else {
         success(`Welcome back, ${res.user.name}!`);
-        navigate('/dashboard');
+        navigate(redirectPath);
       }
     } catch (err) {
       toastError(err.message || 'Failed to authenticate');
@@ -118,7 +121,7 @@ export const AuthPage = () => {
     try {
       const res = await register(data.name, data.email, data.password, data.brandName);
       success(`Account created successfully! Welcome, ${res.user.name}.`);
-      navigate('/dashboard');
+      navigate(redirectPath);
     } catch (err) {
       toastError(err.message || 'Registration failed');
     }
@@ -148,7 +151,7 @@ export const AuthPage = () => {
       } else {
         const userName = res.user?.name || 'User';
         success(`Logged in with Google as ${userName}!`);
-        navigate('/dashboard');
+        navigate(redirectPath);
       }
     } catch (err) {
       console.error('[GoogleLogin] Auth error:', err);
@@ -284,7 +287,7 @@ export const AuthPage = () => {
             label="Full Name"
             type="text"
             icon={User}
-            placeholder="Alex Rivera"
+            placeholder="Jane Doe"
             error={registerForm.formState.errors.name?.message}
             {...registerForm.register('name')}
           />
@@ -292,7 +295,7 @@ export const AuthPage = () => {
             label="Work Email"
             type="email"
             icon={Mail}
-            placeholder="alex.rivera@company.com"
+            placeholder="jane.doe@company.com"
             error={registerForm.formState.errors.email?.message}
             {...registerForm.register('email')}
           />
@@ -300,7 +303,7 @@ export const AuthPage = () => {
             label="Brand / Company Name"
             type="text"
             icon={Building}
-            placeholder="Lumina Tech Inc."
+            placeholder="Acme Brand Inc."
             error={registerForm.formState.errors.brandName?.message}
             {...registerForm.register('brandName')}
           />
@@ -348,7 +351,7 @@ export const AuthPage = () => {
             label="Registered Email Address"
             type="email"
             icon={Mail}
-            placeholder="alex.rivera@company.com"
+            placeholder="jane.doe@company.com"
             error={resetForm.formState.errors.email?.message}
             {...resetForm.register('email')}
           />

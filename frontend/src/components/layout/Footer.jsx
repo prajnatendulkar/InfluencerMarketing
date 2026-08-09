@@ -24,9 +24,7 @@ export const Footer = () => {
           </h5>
           <ul className="space-y-2">
             <li><Link to="/recommendations" className="hover:text-primary transition-colors">Creator Discovery</Link></li>
-            <li><Link to="/compare" className="hover:text-primary transition-colors">Influencer Comparison</Link></li>
             <li><Link to="/campaigns/new" className="hover:text-primary transition-colors">Campaign Wizard</Link></li>
-            <li><Link to="/analytics" className="hover:text-primary transition-colors">Platform Analytics</Link></li>
           </ul>
         </div>
 
@@ -35,10 +33,10 @@ export const Footer = () => {
             Resources
           </h5>
           <ul className="space-y-2">
-            <li><a href="#docs" className="hover:text-primary transition-colors">API Documentation</a></li>
-            <li><a href="#guides" className="hover:text-primary transition-colors">Creator Matching Guide</a></li>
-            <li><a href="#pricing" className="hover:text-primary transition-colors">Enterprise Pricing</a></li>
-            <li><a href="#status" className="hover:text-primary transition-colors">System Status</a></li>
+            <li><Link to="/api-documentation" className="hover:text-primary transition-colors">API Documentation</Link></li>
+            <li><Link to="/creator-matching-guide" className="hover:text-primary transition-colors">Creator Matching Guide</Link></li>
+            <li><Link to="/enterprise-pricing" className="hover:text-primary transition-colors">Enterprise Pricing</Link></li>
+            <li><Link to="/system-status" className="hover:text-primary transition-colors">System Status</Link></li>
           </ul>
         </div>
 
@@ -47,10 +45,10 @@ export const Footer = () => {
             Legal & Security
           </h5>
           <ul className="space-y-2">
-            <li><a href="#privacy" className="hover:text-primary transition-colors">Privacy Policy</a></li>
-            <li><a href="#terms" className="hover:text-primary transition-colors">Terms of Service</a></li>
-            <li><a href="#security" className="hover:text-primary transition-colors">Security & Compliance</a></li>
-            <li><a href="#cookies" className="hover:text-primary transition-colors">Cookie Settings</a></li>
+            <li><Link to="/privacy-policy" className="hover:text-primary transition-colors">Privacy Policy</Link></li>
+            <li><Link to="/terms-of-service" className="hover:text-primary transition-colors">Terms of Service</Link></li>
+            <li><Link to="/security-compliance" className="hover:text-primary transition-colors">Security & Compliance</Link></li>
+            <li><Link to="/cookie-settings" className="hover:text-primary transition-colors">Cookie Settings</Link></li>
           </ul>
         </div>
       </div>

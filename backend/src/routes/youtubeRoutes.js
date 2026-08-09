@@ -7,8 +7,12 @@ import {
   getChannelCommentsController,
   getRecommendationsController,
 } from '../controllers/youtubeController.js';
+import { verifyJWT } from '../middleware/authMiddleware.js';
 
 const router = express.Router();
+
+// Protect all YouTube Data API endpoints with JWT session middleware
+router.use(verifyJWT);
 
 // YouTube Data API v3 Endpoints
 router.get('/search', searchCreatorsController);

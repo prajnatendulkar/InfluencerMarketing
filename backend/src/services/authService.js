@@ -1,7 +1,7 @@
 import { OAuth2Client } from 'google-auth-library';
 import mongoose from 'mongoose';
 import { User } from '../models/User.js';
-import { hashPassword, comparePassword, generateAccessToken, generateRefreshToken } from '../utils/jwt.util.js';
+import { hashPassword, comparePassword, generateAccessToken, generateRefreshToken, verifyRefreshToken } from '../utils/jwt.util.js';
 import { ApiError } from '../utils/apiError.js';
 import { validatePassword } from '../utils/passwordValidator.js';
 import { emailService } from './emailService.js';
@@ -250,13 +250,6 @@ export const authService = {
       throw new ApiError(400, 'Google account profile does not contain a verified email address');
     }
 
-    console.log('[GoogleAuth Log] Google profile request completed:', {
-      googleId: googleId ? `${googleId.substring(0, 4)}***` : 'N/A',
-      email: email ? `${email.substring(0, 3)}***@***` : 'N/A',
-      name: name || 'N/A',
-      hasPicture: !!picture,
-    });
-
     const normalizedEmail = email.toLowerCase().trim();
 
     // Step 1 & 2: Search or Create User
@@ -371,6 +364,9 @@ export const authService = {
   },
 
   async getUserById(userId) {
+    if (!userId) {
+      throw new ApiError(400, 'User ID is required');
+    }
     const { user } = await safeFindOrCreateUser({ _id: userId }, null);
     if (!user) {
       throw new ApiError(404, 'User account not found');
@@ -378,5 +374,23 @@ export const authService = {
     const userObj = user.toObject ? user.toObject() : { ...user };
     delete userObj.passwordHash;
     return userObj;
+  },
+
+  async refreshAccessToken(refreshToken) {
+    if (!refreshToken) {
+      throw new ApiError(400, 'Refresh token is required');
+    }
+    let decoded;
+    try {
+      decoded = verifyRefreshToken(refreshToken);
+    } catch (err) {
+      throw new ApiError(401, 'Invalid or expired refresh token');
+    }
+    const userId = decoded.id || decoded._id;
+    const user = await this.getUserById(userId);
+    const newAccessToken = generateAccessToken(user);
+    const newRefreshToken = generateRefreshToken(user);
+
+    return { user, accessToken: newAccessToken, refreshToken: newRefreshToken };
   },
 };
