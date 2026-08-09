@@ -1,0 +1,95 @@
+/**
+ * Reusable ISO Country Code to Geographic Region Mapping Utility
+ */
+
+export const COUNTRY_TO_REGION = {
+  US: 'North America',
+  CA: 'North America',
+  MX: 'North America',
+  BR: 'South America',
+  AR: 'South America',
+  CL: 'South America',
+  CO: 'South America',
+  PE: 'South America',
+  GB: 'Europe',
+  DE: 'Europe',
+  FR: 'Europe',
+  IT: 'Europe',
+  ES: 'Europe',
+  NL: 'Europe',
+  SE: 'Europe',
+  NO: 'Europe',
+  PL: 'Europe',
+  RU: 'Europe',
+  IN: 'South Asia',
+  PK: 'South Asia',
+  BD: 'South Asia',
+  LK: 'South Asia',
+  NP: 'South Asia',
+  JP: 'East Asia',
+  KR: 'East Asia',
+  CN: 'East Asia',
+  TW: 'East Asia',
+  HK: 'East Asia',
+  SG: 'Southeast Asia',
+  ID: 'Southeast Asia',
+  MY: 'Southeast Asia',
+  TH: 'Southeast Asia',
+  PH: 'Southeast Asia',
+  VN: 'Southeast Asia',
+  AE: 'Middle East',
+  SA: 'Middle East',
+  IL: 'Middle East',
+  EG: 'Middle East',
+  TR: 'Middle East',
+  ZA: 'Africa',
+  NG: 'Africa',
+  KE: 'Africa',
+  MA: 'Africa',
+  AU: 'Oceania',
+  NZ: 'Oceania',
+};
+
+export const countryToRegion = (countryCode) => {
+  if (!countryCode || typeof countryCode !== 'string') return 'Unknown';
+  const code = countryCode.toUpperCase().trim();
+  return COUNTRY_TO_REGION[code] || 'Unknown';
+};
+
+export const GEOGRAPHIC_REGIONS = [
+  { label: 'Global (All Regions)', value: 'Global' },
+  { label: 'North America', value: 'North America' },
+  { label: 'South America', value: 'South America' },
+  { label: 'Europe', value: 'Europe' },
+  { label: 'Asia', value: 'Asia' },
+  { label: 'Southeast Asia', value: 'Southeast Asia' },
+  { label: 'East Asia', value: 'East Asia' },
+  { label: 'South Asia', value: 'South Asia' },
+  { label: 'Middle East', value: 'Middle East' },
+  { label: 'Africa', value: 'Africa' },
+  { label: 'Oceania', value: 'Oceania' },
+  { label: 'Australia & New Zealand', value: 'Australia & New Zealand' },
+];
+
+export const CREATOR_LOCATION_OPTIONS = [
+  { label: 'Any Location', value: 'Any Location' },
+  { label: 'North America', value: 'North America' },
+  { label: 'South America', value: 'South America' },
+  { label: 'Europe', value: 'Europe' },
+  { label: 'Asia', value: 'Asia' },
+  { label: 'Southeast Asia', value: 'Southeast Asia' },
+  { label: 'East Asia', value: 'East Asia' },
+  { label: 'South Asia', value: 'South Asia' },
+  { label: 'Middle East', value: 'Middle East' },
+  { label: 'Africa', value: 'Africa' },
+  { label: 'Oceania', value: 'Oceania' },
+  { label: 'Australia & New Zealand', value: 'Australia & New Zealand' },
+  { label: 'United States (US)', value: 'US' },
+  { label: 'United Kingdom (GB)', value: 'GB' },
+  { label: 'India (IN)', value: 'IN' },
+  { label: 'Canada (CA)', value: 'CA' },
+  { label: 'Australia (AU)', value: 'AU' },
+  { label: 'Germany (DE)', value: 'DE' },
+  { label: 'Japan (JP)', value: 'JP' },
+  { label: 'Brazil (BR)', value: 'BR' },
+];

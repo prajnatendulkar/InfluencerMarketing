@@ -1,5 +1,5 @@
 import { authService } from '../services/authService.js';
-import { ApiResponse } from '../utils/apiError.js';
+import { ApiResponse, ApiError } from '../utils/apiError.js';
 
 export const register = async (req, res, next) => {
   try {
@@ -67,8 +67,6 @@ export const googleAuth = async (req, res, next) => {
       const payloadToken = idToken || token || credential;
       result = await authService.handleGoogleOAuth(payloadToken);
     }
-    console.log('[Auth Dev Log] Google authentication successful');
-    console.log('[Auth Dev Log] Application JWT generated:', result && result.accessToken ? 'YES' : 'NO');
     res.status(200).json(new ApiResponse(200, result, 'Google authentication successful'));
   } catch (error) {
     next(error);
@@ -94,8 +92,23 @@ export const completeProfile = async (req, res, next) => {
 
 export const getCurrentUser = async (req, res, next) => {
   try {
-    const user = await authService.getUserById(req.user.id);
+    const userId = req.user ? (req.user._id ? req.user._id.toString() : req.user.id) : null;
+    if (!userId) {
+      throw new ApiError(401, 'Unauthorized user session');
+    }
+    const user = await authService.getUserById(userId);
     res.status(200).json(new ApiResponse(200, user, 'Current user profile fetched successfully'));
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const refreshTokenController = async (req, res, next) => {
+  try {
+    const { refreshToken } = req.body;
+    const token = refreshToken || req.headers['x-refresh-token'];
+    const result = await authService.refreshAccessToken(token);
+    res.status(200).json(new ApiResponse(200, result, 'Access token refreshed successfully'));
   } catch (error) {
     next(error);
   }

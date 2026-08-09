@@ -20,7 +20,7 @@ export const influencerService = {
   },
 
   /**
-   * Save creator to MongoDB when user clicks Compare (Requirement 1 & 2)
+   * Save creator to MongoDB when user clicks Compare
    */
   async addToCompare(creatorData) {
     try {
@@ -32,20 +32,25 @@ export const influencerService = {
   },
 
   /**
-   * Get all active compared creators stored in MongoDB (Requirement 3)
+   * Get active compared creators (returns Array directly for mapping compatibility)
    */
   async getCompared() {
     try {
       const response = await api.get('/influencers/compare');
       const data = response.data || response;
-      return Array.isArray(data) ? data : (data.creators || []);
+      if (Array.isArray(data)) return data;
+      const items = data.items || data.creators || [];
+      if (data.comparison) {
+        items.comparison = data.comparison;
+      }
+      return items;
     } catch (e) {
       return [];
     }
   },
 
   /**
-   * Remove creator from comparison matrix in MongoDB (Requirement 4)
+   * Remove creator from active comparison
    */
   async removeFromCompare(id) {
     try {
@@ -71,7 +76,13 @@ export const influencerService = {
   async compareInfluencers(ids = []) {
     try {
       const response = await api.post('/influencers/compare/batch', { ids });
-      return response.data || response;
+      const data = response.data || response;
+      if (Array.isArray(data)) return data;
+      const items = data.items || [];
+      if (data.comparison) {
+        items.comparison = data.comparison;
+      }
+      return items;
     } catch (e) {
       return [];
     }

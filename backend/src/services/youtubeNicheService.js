@@ -19,9 +19,9 @@ const normalizeText = (text = '') => {
 /**
  * Classify creator niche and product domain based on REAL YouTube metadata
  * @param {Object} creatorData - Metadata returned from YouTube Data API v3
- * @param {String} targetProductDomain - Target Product Domain filter (Food, Fitness, Cosmetics, or All)
- * @param {String} targetNiche - Target Niche filter (e.g. Cooking, Gym, Makeup, or All Niches)
- * @returns {Object} { productDomain, niche, nicheConfidence, matchedKeywords, productDomainMatch }
+ * @param {String} targetProductDomain - Target Product Domain filter
+ * @param {String} targetNiche - Target Niche filter
+ * @returns {Object} { productDomain, primaryProductDomain, secondaryProductDomains, categoryMatch, categoryConfidence, niche, nicheConfidence, matchedKeywords, productDomainMatch }
  */
 export const classifyCreator = (creatorData = {}, targetProductDomain = '', targetNiche = '') => {
   const {
@@ -43,33 +43,34 @@ export const classifyCreator = (creatorData = {}, targetProductDomain = '', targ
   const topicsText = topicCategories.map((t) => normalizeText(t.replace(/.*\/wiki\//, ''))).join(' ');
   const categoryText = normalizeText(category);
 
-  // 2. Build candidate domain list
-  const domainsToEvaluate = [];
-  if (targetProductDomain && YOUTUBE_NICHE_CONFIG[targetProductDomain]) {
-    domainsToEvaluate.push(YOUTUBE_NICHE_CONFIG[targetProductDomain]);
-  } else {
-    domainsToEvaluate.push(
-      YOUTUBE_NICHE_CONFIG.Food,
-      YOUTUBE_NICHE_CONFIG.Fitness,
-      YOUTUBE_NICHE_CONFIG.Cosmetics
-    );
+  // 2. Collect unique domain configurations
+  const uniqueDomainConfigs = [];
+  const processedDomainNames = new Set();
+
+  for (const [key, config] of Object.entries(YOUTUBE_NICHE_CONFIG)) {
+    if (config && config.domainName && !processedDomainNames.has(config.domainName)) {
+      processedDomainNames.add(config.domainName);
+      uniqueDomainConfigs.push(config);
+    }
   }
 
+  const MIN_SCORE_THRESHOLD = 3.0; // Minimum weighted score required for valid category match
+
   let bestMatch = {
-    domain: 'Unknown',
-    niche: 'Unknown',
+    domain: 'General',
+    niche: 'General',
     score: 0,
-    confidence: 0,
     matchedKeywords: [],
   };
 
-  const MIN_SCORE_THRESHOLD = 3.0; // Minimum weighted score required to declare a valid niche match
+  const domainScoresMap = new Map();
 
   // 3. Evaluate each domain & sub-niche
-  for (const domainObj of domainsToEvaluate) {
+  for (const domainObj of uniqueDomainConfigs) {
     const domainName = domainObj.domainName;
+    let totalDomainScore = 0;
 
-    for (const [nicheName, keywordList] of Object.entries(domainObj.niches)) {
+    for (const [nicheName, keywordList] of Object.entries(domainObj.niches || {})) {
       let nicheScore = 0;
       const matchedKwSet = new Set();
 
@@ -116,6 +117,10 @@ export const classifyCreator = (creatorData = {}, targetProductDomain = '', targ
         }
       }
 
+      if (nicheScore > 0) {
+        totalDomainScore += nicheScore;
+      }
+
       if (nicheScore > bestMatch.score) {
         bestMatch = {
           domain: domainName,
@@ -125,32 +130,41 @@ export const classifyCreator = (creatorData = {}, targetProductDomain = '', targ
         };
       }
     }
+
+    if (totalDomainScore > 0) {
+      domainScoresMap.set(domainName, totalDomainScore);
+    }
   }
 
-  // 4. Calculate confidence score (normalized between 0.00 and 1.00)
-  if (bestMatch.score < MIN_SCORE_THRESHOLD) {
-    return {
-      productDomain: targetProductDomain && targetProductDomain !== 'All Domains' && targetProductDomain !== 'All' ? targetProductDomain : 'Unknown',
-      niche: 'Unknown',
-      nicheConfidence: 0.0,
-      matchedKeywords: [],
-      productDomainMatch: false,
-    };
-  }
+  // 4. Calculate secondary domains & confidence scores
+  const sortedDomains = Array.from(domainScoresMap.entries())
+    .sort((a, b) => b[1] - a[1])
+    .map((entry) => entry[0]);
 
-  // Max realistic score is around 25.0
-  const confidence = Math.min(0.99, Math.max(0.65, Number((0.60 + (bestMatch.score / 35.0)).toFixed(2))));
+  const primaryProductDomain = bestMatch.score >= MIN_SCORE_THRESHOLD ? bestMatch.domain : (targetProductDomain || 'General');
+  const secondaryProductDomains = sortedDomains.filter((d) => d !== primaryProductDomain).slice(0, 3);
+  const categoryMatch = bestMatch.score >= MIN_SCORE_THRESHOLD;
+
+  // Confidence normalized between 0.65 and 0.99
+  const confidence = categoryMatch
+    ? Math.min(0.99, Math.max(0.65, Number((0.60 + bestMatch.score / 35.0).toFixed(2))))
+    : 0.0;
 
   // Check product domain match
   const isDomainMatch =
     !targetProductDomain ||
     targetProductDomain === 'All Domains' ||
     targetProductDomain === 'All' ||
-    bestMatch.domain.toLowerCase() === targetProductDomain.toLowerCase();
+    primaryProductDomain.toLowerCase().includes(targetProductDomain.toLowerCase()) ||
+    targetProductDomain.toLowerCase().includes(primaryProductDomain.toLowerCase());
 
   return {
-    productDomain: bestMatch.domain,
-    niche: bestMatch.niche,
+    productDomain: primaryProductDomain,
+    primaryProductDomain,
+    secondaryProductDomains,
+    categoryMatch,
+    categoryConfidence: confidence,
+    niche: bestMatch.niche !== 'Unknown' ? bestMatch.niche : 'General',
     nicheConfidence: confidence,
     matchedKeywords: bestMatch.matchedKeywords.slice(0, 10),
     productDomainMatch: isDomainMatch,

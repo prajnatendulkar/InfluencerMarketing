@@ -8,6 +8,7 @@ import {
   completeProfile,
   resetPassword,
   getCurrentUser,
+  refreshTokenController,
   logoutUser,
 } from '../controllers/authController.js';
 import { verifyJWT } from '../middleware/authMiddleware.js';
@@ -18,6 +19,9 @@ const router = express.Router();
 router.post('/register', register);
 router.post('/login', login);
 router.post('/reset-password', resetPassword);
+
+// Refresh Access Token
+router.post('/refresh-token', refreshTokenController);
 
 // Google OAuth Authentication Routes
 router.get('/google', initiateGoogleAuth);

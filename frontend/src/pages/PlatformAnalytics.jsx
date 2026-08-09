@@ -18,7 +18,7 @@ export const PlatformAnalytics = () => {
   }, []);
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-8 pb-16">
       {/* Header */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
@@ -71,7 +71,7 @@ export const PlatformAnalytics = () => {
             title="Tracked Ad Spend ($ USD) vs ROI Growth"
             data={analytics?.reachOverTime || []}
             dataKey="spend"
-            color="#4cd7f6"
+            color="#8b5cf6"
           />
         </div>
         <div>
@@ -83,7 +83,7 @@ export const PlatformAnalytics = () => {
       </div>
 
       {/* AI Fraud & Authenticity Audit Grid */}
-      <div className="glass-card rounded-2xl p-6 border border-outline/20 space-y-4">
+      <div className="glass-card rounded-3xl p-6 border border-outline/20 space-y-4 shadow-glass backdrop-blur-xl">
         <div className="flex items-center gap-2">
           <Sparkles className="w-5 h-5 text-secondary animate-pulse" />
           <h3 className="text-base font-bold text-on-surface">Neural Fraud Detection Matrix</h3>
@@ -92,17 +92,17 @@ export const PlatformAnalytics = () => {
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 font-mono text-xs">
           <Card>
             <span className="text-on-surface-variant text-[10px] uppercase">Bot Follower Filtering</span>
-            <div className="text-xl font-bold text-tertiary mt-1">99.8% Filtered</div>
+            <div className="text-xl font-bold text-primary mt-1">99.8% Filtered</div>
             <p className="text-[11px] text-on-surface-variant mt-2">Real-time comment velocity analysis active.</p>
           </Card>
           <Card>
             <span className="text-on-surface-variant text-[10px] uppercase">Audience Overlap Check</span>
-            <div className="text-xl font-bold text-primary mt-1">&lt; 3.2% Overlap</div>
+            <div className="text-xl font-bold text-secondary mt-1">&lt; 3.2% Overlap</div>
             <p className="text-[11px] text-on-surface-variant mt-2">Maximum unique user reach guaranteed.</p>
           </Card>
           <Card>
             <span className="text-on-surface-variant text-[10px] uppercase">Brand Safety Rating</span>
-            <div className="text-xl font-bold text-secondary mt-1">A+ (Enterprise)</div>
+            <div className="text-xl font-bold text-emerald-400 mt-1">A+ (Enterprise)</div>
             <p className="text-[11px] text-on-surface-variant mt-2">Automated sentiment & toxic language filter.</p>
           </Card>
         </div>

@@ -8,8 +8,12 @@ import {
   removeFromCompareController,
   addBackToCompareController,
 } from '../controllers/influencerController.js';
+import { verifyJWT } from '../middleware/authMiddleware.js';
 
 const router = express.Router();
+
+// All influencer discovery & comparison endpoints require JWT authentication session
+router.use(verifyJWT);
 
 router.get('/', getInfluencers);
 router.get('/compare', getComparedController);

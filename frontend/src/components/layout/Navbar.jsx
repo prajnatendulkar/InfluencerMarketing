@@ -15,7 +15,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { useTheme } from '../../contexts/ThemeContext';
 import { Avatar } from '../common/Avatar';
 
-export const Navbar = ({ onToggleSidebar }) => {
+export const Navbar = ({ onToggleSidebar, hideSidebarToggle = false }) => {
   const { user, logout } = useAuth();
   const { theme, toggleTheme } = useTheme();
   const navigate = useNavigate();
@@ -30,18 +30,20 @@ export const Navbar = ({ onToggleSidebar }) => {
   return (
     <header className="sticky top-0 z-40 w-full bg-surface-container/80 backdrop-blur-xl border-b border-outline/20 transition-colors duration-300">
       <div className="flex items-center justify-between px-4 lg:px-8 h-16">
-        {/* Left Side: Brand Logo & Mobile Toggle */}
+        {/* Left Side: Brand Logo & Optional Mobile Toggle */}
         <div className="flex items-center gap-4">
-          <button
-            onClick={onToggleSidebar}
-            className="lg:hidden p-2 rounded-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high"
-          >
-            <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
-            </svg>
-          </button>
+          {onToggleSidebar && !hideSidebarToggle && (
+            <button
+              onClick={onToggleSidebar}
+              className="lg:hidden p-2 rounded-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high"
+            >
+              <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
+              </svg>
+            </button>
+          )}
 
-          <Link to="/dashboard" className="flex items-center gap-2.5 group">
+          <Link to={user ? "/dashboard" : "/"} className="flex items-center gap-2.5 group">
             <div className="w-9 h-9 rounded-xl bg-primary-gradient p-0.5 shadow-glow-primary flex items-center justify-center">
               <Sparkles className="w-5 h-5 text-surface-container-lowest animate-pulse" />
             </div>
@@ -82,38 +84,40 @@ export const Navbar = ({ onToggleSidebar }) => {
             {theme === 'dark' ? <Sun className="w-5 h-5" /> : <Moon className="w-5 h-5" />}
           </button>
 
-          {/* Notifications Dropdown */}
-          <div className="relative">
-            <button
-              onClick={() => setNotificationsOpen(!notificationsOpen)}
-              className="p-2 rounded-xl text-on-surface-variant hover:text-secondary hover:bg-surface-container-high border border-transparent hover:border-outline/20 transition-all relative"
-            >
-              <Bell className="w-5 h-5" />
-              <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-secondary shadow-glow-secondary animate-ping" />
-              <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-secondary" />
-            </button>
+          {/* Notifications Dropdown (Shown when logged in) */}
+          {user && (
+            <div className="relative">
+              <button
+                onClick={() => setNotificationsOpen(!notificationsOpen)}
+                className="p-2 rounded-xl text-on-surface-variant hover:text-secondary hover:bg-surface-container-high border border-transparent hover:border-outline/20 transition-all relative"
+              >
+                <Bell className="w-5 h-5" />
+                <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-secondary shadow-glow-secondary animate-ping" />
+                <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-secondary" />
+              </button>
 
-            {notificationsOpen && (
-              <div className="absolute right-0 mt-3 w-80 bg-surface-container border border-outline/30 rounded-2xl shadow-glass p-4 z-50 animate-in fade-in zoom-in-95">
-                <div className="flex items-center justify-between border-b border-outline/20 pb-3 mb-3">
-                  <h4 className="text-xs font-mono uppercase font-semibold text-on-surface">Notifications</h4>
-                  <span className="text-[10px] font-mono bg-primary/20 text-primary px-2 py-0.5 rounded-full">2 New</span>
-                </div>
-                <div className="space-y-3">
-                  <div className="p-2.5 rounded-lg bg-surface-container-high/60 border border-outline/10 text-xs">
-                    <p className="font-medium text-on-surface">AI Match Engine Completed</p>
-                    <p className="text-on-surface-variant text-[11px] mt-0.5">Matched 14 top creators for Q3 Campaign</p>
+              {notificationsOpen && (
+                <div className="absolute right-0 mt-3 w-80 bg-surface-container border border-outline/30 rounded-2xl shadow-glass p-4 z-50 animate-in fade-in zoom-in-95">
+                  <div className="flex items-center justify-between border-b border-outline/20 pb-3 mb-3">
+                    <h4 className="text-xs font-mono uppercase font-semibold text-on-surface">Notifications</h4>
+                    <span className="text-[10px] font-mono bg-primary/20 text-primary px-2 py-0.5 rounded-full">2 New</span>
                   </div>
-                  <div className="p-2.5 rounded-lg bg-surface-container-high/60 border border-outline/10 text-xs">
-                    <p className="font-medium text-on-surface">Campaign Milestone Achieved</p>
-                    <p className="text-on-surface-variant text-[11px] mt-0.5">Reached 10M+ total impressions</p>
+                  <div className="space-y-3">
+                    <div className="p-2.5 rounded-lg bg-surface-container-high/60 border border-outline/10 text-xs">
+                      <p className="font-medium text-on-surface">AI Match Engine Completed</p>
+                      <p className="text-on-surface-variant text-[11px] mt-0.5">Matched top creators for active campaign</p>
+                    </div>
+                    <div className="p-2.5 rounded-lg bg-surface-container-high/60 border border-outline/10 text-xs">
+                      <p className="font-medium text-on-surface">Campaign Report Ready</p>
+                      <p className="text-on-surface-variant text-[11px] mt-0.5">PDF download available</p>
+                    </div>
                   </div>
                 </div>
-              </div>
-            )}
-          </div>
+              )}
+            </div>
+          )}
 
-          {/* User Profile Menu */}
+          {/* User Profile Menu or Sign In Button */}
           {user ? (
             <div className="relative">
               <button

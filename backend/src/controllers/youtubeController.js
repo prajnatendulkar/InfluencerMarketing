@@ -2,12 +2,14 @@ import { youtubeService } from '../services/youtubeService.js';
 import { youtubeNicheService } from '../services/youtubeNicheService.js';
 import { Influencer } from '../models/Influencer.js';
 import { ApiResponse, ApiError } from '../utils/apiError.js';
+import { countryToRegion } from '../utils/geoMapper.js';
 
 /**
  * Format raw creator object into normalized Recommendation response schema (Requirement 9)
  */
 const normalizeCreatorResponse = (creator, productDomain = '', niche = '') => {
   const classification = youtubeNicheService.classifyCreator(creator, productDomain, niche);
+  const creatorRegion = countryToRegion(creator.country);
 
   return {
     platform: 'YouTube',
@@ -25,12 +27,17 @@ const normalizeCreatorResponse = (creator, productDomain = '', niche = '') => {
     averageComments: creator.averageComments || 0,
     engagementRate: creator.engagementRate || 0,
     productDomain: classification.productDomain,
+    primaryProductDomain: classification.primaryProductDomain || classification.productDomain,
+    secondaryProductDomains: classification.secondaryProductDomains || [],
+    categoryMatch: classification.categoryMatch !== undefined ? classification.categoryMatch : true,
+    categoryConfidence: classification.categoryConfidence !== undefined ? classification.categoryConfidence : classification.nicheConfidence,
     niche: classification.niche,
     nicheConfidence: classification.nicheConfidence,
     productDomainMatch: classification.productDomainMatch,
     matchedKeywords: classification.matchedKeywords,
     lastUpdated: creator.lastUpdated || new Date().toISOString(),
     country: creator.country || 'N/A',
+    creatorLocation: creatorRegion,
     description: creator.description || '',
     recentVideos: creator.recentVideos || [],
     dataSource: 'youtube_api',
@@ -38,7 +45,7 @@ const normalizeCreatorResponse = (creator, productDomain = '', niche = '') => {
 };
 
 /**
- * Helper to upsert a creator into MongoDB ONLY when user clicks Compare (Requirement 1)
+ * Helper to upsert a creator into MongoDB ONLY when user clicks Compare or selects creator for campaign
  */
 export const saveCreatorToMongoDB = async (normalizedCreator) => {
   try {
@@ -56,7 +63,8 @@ export const saveCreatorToMongoDB = async (normalizedCreator) => {
       followersCount: normalizedCreator.subscribers || 0,
       engagementRate: `${normalizedCreator.engagementRate}%`,
       matchScore: Math.round((normalizedCreator.nicheConfidence || 0.85) * 100),
-      location: normalizedCreator.country || 'Global',
+      location: normalizedCreator.creatorLocation || normalizedCreator.country || 'Global',
+      country: normalizedCreator.country || 'N/A',
       verified: true,
       totalViews: normalizedCreator.totalViews,
       videoCount: normalizedCreator.videoCount,
@@ -91,7 +99,6 @@ function formatCount(num) {
 
 /**
  * GET /api/v1/social/youtube/search
- * Search YouTube creators/channels (DOES NOT STORE TO MONGODB AUTOMATICALLY)
  */
 export const searchCreatorsController = async (req, res, next) => {
   try {
@@ -206,29 +213,28 @@ export const getChannelCommentsController = async (req, res, next) => {
  */
 export const getRecommendationsController = async (req, res, next) => {
   try {
-    const { productDomain, niche, search, query, pageToken } = req.query;
+    const { productDomain, niche, creatorNiche, search, query, creatorLocation, pageToken } = req.query;
     const searchTerm = (search || query || '').trim();
     const domainFilter = productDomain && productDomain !== 'All Domains' && productDomain !== 'All' ? productDomain : '';
-    const nicheFilter = niche && niche !== 'All Niches' && niche !== 'All' ? niche : '';
-
-    let rawCreators = [];
-    let nextPageToken = null;
+    const nicheFilter = (niche || creatorNiche || '') && (niche || creatorNiche) !== 'All Niches' && (niche || creatorNiche) !== 'All' ? (niche || creatorNiche) : '';
+    const locationFilter = creatorLocation && creatorLocation !== 'Any Location' && creatorLocation !== 'All' ? creatorLocation : '';
 
     let targetSearchQuery = searchTerm;
 
     if (!targetSearchQuery) {
       if (domainFilter && nicheFilter) {
-        targetSearchQuery = `${domainFilter} ${nicheFilter}`;
+        targetSearchQuery = `${domainFilter} ${nicheFilter} creator`;
       } else if (domainFilter) {
-        if (domainFilter === 'Food') targetSearchQuery = 'food cooking recipes';
-        else if (domainFilter === 'Fitness') targetSearchQuery = 'fitness workout gym';
-        else if (domainFilter === 'Cosmetics') targetSearchQuery = 'beauty makeup skincare';
+        targetSearchQuery = `${domainFilter} creator`;
       } else if (nicheFilter) {
-        targetSearchQuery = `${nicheFilter} channel`;
+        targetSearchQuery = `${nicheFilter} creator`;
       } else {
-        targetSearchQuery = 'popular YouTube creators';
+        targetSearchQuery = 'popular youtube creator';
       }
     }
+
+    let rawCreators = [];
+    let nextPageToken = null;
 
     try {
       const searchRes = await youtubeService.searchCreatorsWithPagination(targetSearchQuery, 12, pageToken);
@@ -242,7 +248,9 @@ export const getRecommendationsController = async (req, res, next) => {
 
     if (domainFilter) {
       creators = creators.filter((c) => {
-        if (c.productDomain && c.productDomain.toLowerCase() === domainFilter.toLowerCase()) return true;
+        if (c.productDomain && c.productDomain.toLowerCase().includes(domainFilter.toLowerCase())) return true;
+        if (c.primaryProductDomain && c.primaryProductDomain.toLowerCase().includes(domainFilter.toLowerCase())) return true;
+        if (c.secondaryProductDomains && c.secondaryProductDomains.some((d) => d.toLowerCase().includes(domainFilter.toLowerCase()))) return true;
         if (c.productDomainMatch === true) return true;
         return false;
       });
@@ -250,8 +258,17 @@ export const getRecommendationsController = async (req, res, next) => {
 
     if (nicheFilter) {
       creators = creators.filter((c) => {
-        if (c.niche && c.niche.toLowerCase() === nicheFilter.toLowerCase()) return true;
+        if (c.niche && c.niche.toLowerCase().includes(nicheFilter.toLowerCase())) return true;
         if (c.matchedKeywords && c.matchedKeywords.some((k) => k.toLowerCase().includes(nicheFilter.toLowerCase()))) return true;
+        return false;
+      });
+    }
+
+    if (locationFilter) {
+      creators = creators.filter((c) => {
+        if (c.creatorLocation && c.creatorLocation.toLowerCase() === locationFilter.toLowerCase()) return true;
+        if (c.country && c.country.toLowerCase() === locationFilter.toLowerCase()) return true;
+        if (c.country && countryToRegion(c.country).toLowerCase() === locationFilter.toLowerCase()) return true;
         return false;
       });
     }
@@ -265,6 +282,7 @@ export const getRecommendationsController = async (req, res, next) => {
           totalCount: creators.length,
           productDomain: domainFilter || 'All',
           niche: nicheFilter || 'All Niches',
+          creatorLocation: locationFilter || 'Any Location',
         },
         'YouTube creator recommendations generated successfully'
       )

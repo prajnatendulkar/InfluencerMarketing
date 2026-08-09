@@ -1,4 +1,4 @@
-import { influencerService } from '../services/influencerService.js';
+import { influencerService, buildNormalizedComparison } from '../services/influencerService.js';
 import { ApiResponse, ApiError } from '../utils/apiError.js';
 
 export const getInfluencers = async (req, res, next) => {
@@ -25,8 +25,9 @@ export const getInfluencerById = async (req, res, next) => {
 export const compareInfluencers = async (req, res, next) => {
   try {
     const { ids } = req.body;
-    const data = await influencerService.compare(ids);
-    res.status(200).json(new ApiResponse(200, data, 'Comparison dataset generated'));
+    const rawItems = await influencerService.compare(ids);
+    const normalized = buildNormalizedComparison(rawItems);
+    res.status(200).json(new ApiResponse(200, { items: rawItems, comparison: normalized }, 'Comparison dataset generated'));
   } catch (error) {
     next(error);
   }
@@ -45,7 +46,8 @@ export const addToCompareController = async (req, res, next) => {
 export const getComparedController = async (req, res, next) => {
   try {
     const items = await influencerService.getCompared();
-    res.status(200).json(new ApiResponse(200, items, 'Active compared creators retrieved from MongoDB'));
+    const normalized = buildNormalizedComparison(items);
+    res.status(200).json(new ApiResponse(200, { items, comparison: normalized }, 'Active compared creators retrieved from MongoDB'));
   } catch (error) {
     next(error);
   }

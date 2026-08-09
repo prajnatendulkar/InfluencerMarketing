@@ -1,11 +1,13 @@
 import express from 'express';
-import { getCampaigns, getCampaignById, createCampaign, getDashboardMetrics } from '../controllers/campaignController.js';
+import { getCampaigns, getCampaignById, createCampaign, deleteCampaign, getDashboardMetrics } from '../controllers/campaignController.js';
+import { verifyJWT } from '../middleware/authMiddleware.js';
 
 const router = express.Router();
 
-router.get('/metrics', getDashboardMetrics);
-router.get('/', getCampaigns);
-router.get('/:id', getCampaignById);
-router.post('/', createCampaign);
+router.get('/metrics', verifyJWT, getDashboardMetrics);
+router.get('/', verifyJWT, getCampaigns);
+router.get('/:id', verifyJWT, getCampaignById);
+router.post('/', verifyJWT, createCampaign);
+router.delete('/:id', verifyJWT, deleteCampaign);
 
 export default router;
