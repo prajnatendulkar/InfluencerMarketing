@@ -29,9 +29,33 @@ const campaignSchema = new mongoose.Schema(
     },
     minAge: { type: Number, min: 14, max: 100, default: 14 },
     maxAge: { type: Number, min: 14, max: 100, default: 100 },
-    creatorsCount: { type: Number, default: 5 },
+    creatorsCount: { type: Number, default: 0 },
     progress: { type: Number, default: 0 },
     user: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+
+    // References to selected Influencer MongoDB documents
+    selectedCreators: [
+      {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'Influencer',
+      },
+    ],
+
+    // Historical creator snapshot metrics preserved at campaign creation
+    creatorSnapshots: [
+      {
+        channelId: String,
+        creatorName: String,
+        platform: String,
+        subscribers: Number,
+        averageViews: Number,
+        averageLikes: Number,
+        averageComments: Number,
+        engagementRate: Number,
+        niche: String,
+        productDomain: String,
+      },
+    ],
     aiAnalysis: {
       sentiment: { type: String },
       confidence: { type: Number }

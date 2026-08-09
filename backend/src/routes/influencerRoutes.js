@@ -1,10 +1,22 @@
 import express from 'express';
-import { getInfluencers, getInfluencerById, compareInfluencers } from '../controllers/influencerController.js';
+import {
+  getInfluencers,
+  getInfluencerById,
+  compareInfluencers,
+  addToCompareController,
+  getComparedController,
+  removeFromCompareController,
+  addBackToCompareController,
+} from '../controllers/influencerController.js';
 
 const router = express.Router();
 
 router.get('/', getInfluencers);
+router.get('/compare', getComparedController);
+router.post('/compare', addToCompareController);
+router.post('/compare/batch', compareInfluencers);
+router.delete('/compare/:id', removeFromCompareController);
+router.post('/compare/:id/add-back', addBackToCompareController);
 router.get('/:id', getInfluencerById);
-router.post('/compare', compareInfluencers);
 
 export default router;

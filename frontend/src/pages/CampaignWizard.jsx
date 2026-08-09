@@ -1,20 +1,29 @@
-import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { Sparkles, Check, ArrowRight, ArrowLeft, Target, DollarSign, Users, SlidersHorizontal, Rocket } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { useNavigate, useLocation } from 'react-router-dom';
+import { Sparkles, Check, ArrowRight, ArrowLeft, Target, DollarSign, Users, SlidersHorizontal, Rocket, CheckCircle } from 'lucide-react';
 import { Input } from '../components/common/Input';
 import { Select } from '../components/common/Select';
 import { Button } from '../components/common/Button';
 import { Card } from '../components/common/Card';
+import { Avatar } from '../components/common/Avatar';
 import { campaignService } from '../services/campaignService';
+import { influencerService } from '../services/influencerService';
 import { useToast } from '../contexts/ToastContext';
 
 export const CampaignWizard = () => {
   const navigate = useNavigate();
+  const location = useLocation();
   const { success, error: toastError } = useToast();
   const [step, setStep] = useState(1);
 
   const todayStr = new Date().toISOString().split('T')[0];
   const defaultEndDate = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
+
+  const initialComparedCreators = location.state?.comparedCreators || [];
+  const initialSelectedIds = location.state?.selectedCreatorIds || initialComparedCreators.map((c) => c._id || c.id);
+
+  const [comparedCreators, setComparedCreators] = useState(initialComparedCreators);
+  const [selectedCreatorIds, setSelectedCreatorIds] = useState(initialSelectedIds);
 
   // Form State
   const [formData, setFormData] = useState({
@@ -27,14 +36,47 @@ export const CampaignWizard = () => {
     targetGeography: 'North America & EU',
     minAge: '14',
     maxAge: '100',
-    contentType: 'Instagram Reel',
+    contentType: 'YouTube Video',
     minMatchScore: 85,
     minEngagement: 4.5,
     maxCpe: 0.15,
   });
 
+  useEffect(() => {
+    const fetchComparedIfEmpty = async () => {
+      if (comparedCreators.length === 0) {
+        try {
+          const items = await influencerService.getCompared();
+          setComparedCreators(items || []);
+          if (selectedCreatorIds.length === 0) {
+            setSelectedCreatorIds(items.map((c) => c._id || c.id));
+          }
+        } catch (e) {}
+      }
+    };
+    fetchComparedDataIfEmpty();
+  }, []);
+
+  const fetchComparedDataIfEmpty = async () => {
+    if (comparedCreators.length === 0) {
+      try {
+        const items = await influencerService.getCompared();
+        setComparedCreators(items || []);
+        if (selectedCreatorIds.length === 0) {
+          setSelectedCreatorIds(items.map((c) => c._id || c.id));
+        }
+      } catch (e) {}
+    }
+  };
+
   const updateForm = (key, value) => {
     setFormData((prev) => ({ ...prev, [key]: value }));
+  };
+
+  const toggleCreatorSelectionForCampaign = (id) => {
+    setSelectedCreatorIds((prev) =>
+      prev.includes(id) ? prev.filter((i) => i !== id) : [...prev, id]
+    );
   };
 
   const validateStep = (currentStep) => {
@@ -77,132 +119,144 @@ export const CampaignWizard = () => {
     }
   };
 
+  // Final Action: Submit campaign and trigger post-creation cleanup (Requirement 5, 6, 7, 8, 9, 15)
   const handleFinish = async () => {
     if (!validateStep(1) || !validateStep(2)) return;
 
+    if (selectedCreatorIds.length === 0) {
+      toastError('Please select at least 1 compared creator for this campaign.');
+      return;
+    }
+
     try {
-      await campaignService.createCampaign(formData);
-      success('Campaign configured successfully! Initiating AI Match Processing...');
-      navigate('/ai-processing', { state: { campaign: formData } });
+      const payload = {
+        ...formData,
+        selectedCreatorIds,
+      };
+
+      const createdCampaign = await campaignService.createCampaign(payload);
+      success('Campaign created successfully! Selected creators retained & temporary creators cleaned up.');
+      navigate('/ai-processing', { state: { campaign: createdCampaign || payload } });
     } catch (e) {
-      toastError(e.message || 'Failed to create campaign');
+      toastError(e.message || 'Failed to create campaign. No creators were deleted.');
     }
   };
 
   const steps = [
     { num: 1, title: 'Objectives & Budget', icon: Target },
     { num: 2, title: 'Target Audience', icon: Users },
-    { num: 3, title: 'AI Matching Parameters', icon: SlidersHorizontal },
+    { num: 3, title: 'Creator Selection & AI Matching', icon: SlidersHorizontal },
     { num: 4, title: 'Review & Launch', icon: Rocket },
   ];
 
   return (
     <div className="max-w-4xl mx-auto space-y-8">
-      {/* Wizard Header */}
+      {/* Top Header */}
       <div className="text-center space-y-2">
         <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-primary/15 border border-primary/30 text-xs font-mono text-primary">
           <Sparkles className="w-3.5 h-3.5" />
-          <span>Lumina Campaign Wizard v2.4</span>
+          <span>Campaign Architect & Creator Selection</span>
         </div>
-        <h1 className="text-3xl font-bold text-on-surface">Create New AI Marketing Campaign</h1>
-        <p className="text-xs text-on-surface-variant font-mono">
-          Follow the 4-step wizard to setup targeting parameters & automated creator discovery.
+        <h1 className="text-3xl font-bold text-on-surface">Create New Campaign</h1>
+        <p className="text-xs font-mono text-on-surface-variant">
+          Select creators for your campaign. Unselected temporary creators will be cleaned up after launch.
         </p>
       </div>
 
-      {/* Step Progress Tracker Bar */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 bg-surface-container/60 border border-outline/20 rounded-2xl p-3 shadow-glass backdrop-blur-md">
+      {/* Progress Step Indicator */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         {steps.map((s) => {
           const Icon = s.icon;
           const isActive = step === s.num;
           const isDone = step > s.num;
+
           return (
             <div
               key={s.num}
-              onClick={() => isDone && setStep(s.num)}
-              className={`flex items-center gap-3 p-2.5 rounded-xl transition-all cursor-pointer ${
+              onClick={() => {
+                if (isDone) setStep(s.num);
+              }}
+              className={`p-3 rounded-2xl border text-xs font-mono transition-all cursor-pointer flex items-center gap-3 ${
                 isActive
-                  ? 'bg-primary/20 border border-primary/40 text-primary font-semibold'
+                  ? 'bg-primary/15 border-primary text-on-surface ring-1 ring-primary/40'
                   : isDone
-                  ? 'bg-tertiary/10 text-tertiary border border-tertiary/20'
-                  : 'text-on-surface-variant opacity-60'
+                  ? 'bg-surface-container-high/60 border-outline/30 text-primary'
+                  : 'bg-surface-container/40 border-outline/10 text-on-surface-variant opacity-60'
               }`}
             >
-              <div
-                className={`w-7 h-7 rounded-lg flex items-center justify-center font-mono text-xs font-bold ${
-                  isActive
-                    ? 'bg-primary text-primary-on'
-                    : isDone
-                    ? 'bg-tertiary text-tertiary-on'
-                    : 'bg-surface-container-high text-on-surface-variant'
-                }`}
-              >
-                {isDone ? <Check className="w-4 h-4" /> : s.num}
+              <div className={`w-8 h-8 rounded-xl flex items-center justify-center font-bold shrink-0 ${isActive ? 'bg-primary text-primary-on' : isDone ? 'bg-primary/20 text-primary' : 'bg-surface-container-highest'}`}>
+                {isDone ? <Check className="w-4 h-4" /> : <Icon className="w-4 h-4" />}
               </div>
-              <div className="hidden sm:flex flex-col">
-                <span className="text-xs">{s.title}</span>
+              <div className="truncate">
+                <p className="text-[10px] text-on-surface-variant uppercase font-semibold">Step {s.num}</p>
+                <p className="font-bold text-on-surface truncate">{s.title}</p>
               </div>
             </div>
           );
         })}
       </div>
 
-      {/* Step Content Container */}
-      <div className="glass-card rounded-3xl p-6 sm:p-8 border border-outline/20 space-y-6">
+      {/* Form Step Body */}
+      <div className="bg-surface-container/70 border border-outline/25 rounded-3xl p-6 sm:p-8 shadow-glass backdrop-blur-xl space-y-6">
         {/* STEP 1: Objectives & Budget */}
         {step === 1 && (
           <div className="space-y-6">
             <h3 className="text-lg font-bold text-on-surface flex items-center gap-2">
               <Target className="w-5 h-5 text-primary" />
-              Step 1: Campaign Objectives & Budget Allocation
+              Step 1: Campaign Metadata & Financial Allocations
             </h3>
 
+            <Input
+              label="Campaign Name *"
+              placeholder="e.g. Q4 Lumina AI Global Launch"
+              value={formData.name}
+              onChange={(e) => updateForm('name', e.target.value)}
+            />
+
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <Input
-                label="Campaign Title"
-                value={formData.name}
-                onChange={(e) => updateForm('name', e.target.value)}
-              />
               <Select
-                label="Product Domain"
-                required
+                label="Product Domain *"
                 value={formData.productDomain}
                 onChange={(e) => updateForm('productDomain', e.target.value)}
                 options={[
-                  { label: 'Food', value: 'Food' },
-                  { label: 'Fitness', value: 'Fitness' },
-                  { label: 'Cosmetics', value: 'Cosmetics' },
+                  { label: 'Food & Culinary', value: 'Food' },
+                  { label: 'Fitness & Sports', value: 'Fitness' },
+                  { label: 'Cosmetics & Beauty', value: 'Cosmetics' },
                 ]}
               />
+
               <Input
-                label="Primary Campaign Objective"
-                placeholder="Enter custom campaign objective..."
+                label="Primary Objective *"
+                placeholder="e.g. Brand Awareness & App Installs"
                 value={formData.objective}
                 onChange={(e) => updateForm('objective', e.target.value)}
               />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <Input
-                label="Total Campaign Budget ($ USD)"
+                label="Total Campaign Budget ($) *"
                 type="number"
-                icon={DollarSign}
+                min="1000"
                 value={formData.budget}
                 onChange={(e) => updateForm('budget', Number(e.target.value))}
               />
-              <div className="grid grid-cols-2 gap-2 sm:col-span-2">
-                <Input
-                  label="Start Date (Min: Today)"
-                  type="date"
-                  min={todayStr}
-                  value={formData.startDate}
-                  onChange={(e) => updateForm('startDate', e.target.value)}
-                />
-                <Input
-                  label="End Date"
-                  type="date"
-                  min={formData.startDate || todayStr}
-                  value={formData.endDate}
-                  onChange={(e) => updateForm('endDate', e.target.value)}
-                />
-              </div>
+
+              <Input
+                label="Start Date *"
+                type="date"
+                min={todayStr}
+                value={formData.startDate}
+                onChange={(e) => updateForm('startDate', e.target.value)}
+              />
+
+              <Input
+                label="End Date *"
+                type="date"
+                min={formData.startDate || todayStr}
+                value={formData.endDate}
+                onChange={(e) => updateForm('endDate', e.target.value)}
+              />
             </div>
           </div>
         )}
@@ -212,34 +266,32 @@ export const CampaignWizard = () => {
           <div className="space-y-6">
             <h3 className="text-lg font-bold text-on-surface flex items-center gap-2">
               <Users className="w-5 h-5 text-secondary" />
-              Step 2: Target Audience & Content Deliverables
+              Step 2: Target Demographics & Delivery Formats
             </h3>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <Select
-                label="Target Geography"
-                value={formData.targetGeography}
-                onChange={(e) => updateForm('targetGeography', e.target.value)}
-                options={[
-                  { label: 'North America & EU', value: 'North America & EU' },
-                  { label: 'Global (All Regions)', value: 'Global (All Regions)' },
-                  { label: 'Asia Pacific (APAC)', value: 'Asia Pacific (APAC)' },
-                  { label: 'Latin America (LATAM)', value: 'Latin America (LATAM)' },
-                ]}
-              />
-              <Select
-                label="Deliverable Format"
+                label="Deliverable Content Format"
                 value={formData.contentType}
                 onChange={(e) => updateForm('contentType', e.target.value)}
                 options={[
-                  { label: 'Instagram Reel', value: 'Instagram Reel' },
-                  { label: 'Instagram Post', value: 'Instagram Post' },
                   { label: 'YouTube Video', value: 'YouTube Video' },
                   { label: 'YouTube Shorts', value: 'YouTube Shorts' },
-                  { label: 'Twitter Post', value: 'Twitter Post' },
+                  { label: 'Instagram Reel', value: 'Instagram Reel' },
+                  { label: 'Instagram Post', value: 'Instagram Post' },
                   { label: 'Multi-Platform Bundle', value: 'Multi-Platform Bundle' },
                 ]}
               />
+
+              <Input
+                label="Target Geography"
+                placeholder="e.g. North America & EU"
+                value={formData.targetGeography}
+                onChange={(e) => updateForm('targetGeography', e.target.value)}
+              />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <Input
                 label="Min Target Age (Min: 14)"
                 type="number"
@@ -260,61 +312,55 @@ export const CampaignWizard = () => {
           </div>
         )}
 
-        {/* STEP 3: AI Creator Matching Parameters */}
+        {/* STEP 3: Creator Selection & AI Parameters */}
         {step === 3 && (
           <div className="space-y-6">
             <h3 className="text-lg font-bold text-on-surface flex items-center gap-2">
               <SlidersHorizontal className="w-5 h-5 text-tertiary" />
-              Step 3: AI Neural Creator Matching Thresholds
+              Step 3: Select Creators for Campaign
             </h3>
 
-            <div className="space-y-4 font-mono text-xs">
-              <div className="space-y-2 p-4 rounded-xl bg-surface-container-high/60 border border-outline/10">
-                <div className="flex justify-between">
-                  <span className="text-on-surface-variant">Min AI Match Threshold</span>
-                  <span className="text-primary font-bold">{formData.minMatchScore}%</span>
-                </div>
-                <input
-                  type="range"
-                  min="60"
-                  max="98"
-                  value={formData.minMatchScore}
-                  onChange={(e) => updateForm('minMatchScore', Number(e.target.value))}
-                  className="w-full h-2 bg-surface-container-highest rounded-lg appearance-none cursor-pointer accent-primary"
-                />
-              </div>
+            <p className="text-xs font-mono text-on-surface-variant">
+              Check the creators you want to include in this campaign. Unselected creators will be removed from MongoDB after launch.
+            </p>
 
-              <div className="space-y-2 p-4 rounded-xl bg-surface-container-high/60 border border-outline/10">
-                <div className="flex justify-between">
-                  <span className="text-on-surface-variant">Min Creator Engagement Rate</span>
-                  <span className="text-tertiary font-bold">{formData.minEngagement}%</span>
-                </div>
-                <input
-                  type="range"
-                  min="2"
-                  max="10"
-                  step="0.5"
-                  value={formData.minEngagement}
-                  onChange={(e) => updateForm('minEngagement', Number(e.target.value))}
-                  className="w-full h-2 bg-surface-container-highest rounded-lg appearance-none cursor-pointer accent-tertiary"
-                />
-              </div>
+            {/* Compared Creators Selection Checklist */}
+            <div className="space-y-3">
+              {comparedCreators.length === 0 && (
+                <p className="text-xs font-mono text-amber-400">No compared creators found. Proceeding will match creators automatically.</p>
+              )}
 
-              <div className="space-y-2 p-4 rounded-xl bg-surface-container-high/60 border border-outline/10">
-                <div className="flex justify-between">
-                  <span className="text-on-surface-variant">Max Estimated CPE Limit ($)</span>
-                  <span className="text-secondary font-bold">${formData.maxCpe}</span>
-                </div>
-                <input
-                  type="range"
-                  min="0.05"
-                  max="0.50"
-                  step="0.01"
-                  value={formData.maxCpe}
-                  onChange={(e) => updateForm('maxCpe', Number(e.target.value))}
-                  className="w-full h-2 bg-surface-container-highest rounded-lg appearance-none cursor-pointer accent-secondary"
-                />
-              </div>
+              {comparedCreators.map((creator) => {
+                const id = creator._id || creator.id;
+                const isSelected = selectedCreatorIds.includes(id);
+
+                return (
+                  <div
+                    key={id}
+                    onClick={() => toggleCreatorSelectionForCampaign(id)}
+                    className={`flex items-center justify-between p-4 rounded-2xl border transition-all cursor-pointer ${
+                      isSelected
+                        ? 'bg-primary/15 border-primary text-on-surface'
+                        : 'bg-surface-container-high/40 border-outline/10 opacity-60 hover:opacity-100'
+                    }`}
+                  >
+                    <div className="flex items-center gap-3">
+                      <Avatar src={creator.avatar || creator.thumbnail} name={creator.name || creator.channelName} size="md" />
+                      <div>
+                        <h4 className="font-bold text-sm text-on-surface">{creator.name || creator.channelName}</h4>
+                        <p className="text-xs font-mono text-on-surface-variant">{creator.handle || creator.username} • {creator.niche || 'YouTube'}</p>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-3 font-mono text-xs">
+                      <span className="text-primary font-bold">{creator.engagementRate || '0%'} Eng.</span>
+                      <div className={`w-6 h-6 rounded-md flex items-center justify-center border ${isSelected ? 'bg-primary text-primary-on border-primary' : 'border-outline/30 text-transparent'}`}>
+                        <Check className="w-4 h-4" />
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           </div>
         )}
@@ -324,7 +370,7 @@ export const CampaignWizard = () => {
           <div className="space-y-6">
             <h3 className="text-lg font-bold text-on-surface flex items-center gap-2">
               <Rocket className="w-5 h-5 text-primary" />
-              Step 4: Review Configuration & Forecast
+              Step 4: Review Configuration & Launch
             </h3>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -334,19 +380,18 @@ export const CampaignWizard = () => {
                   <p>Title: <span className="text-on-surface font-semibold">{formData.name}</span></p>
                   <p>Product Domain: <span className="text-primary font-semibold">{formData.productDomain}</span></p>
                   <p>Objective: <span className="text-secondary">{formData.objective}</span></p>
-                  <p>Deliverable Format: <span className="text-on-surface">{formData.contentType}</span></p>
-                  <p>Target Age Range: <span className="text-on-surface">{formData.minAge} - {formData.maxAge} yrs</span></p>
+                  <p>Selected Creators: <span className="text-tertiary font-bold">{selectedCreatorIds.length} Creators</span></p>
                   <p>Budget: <span className="text-primary font-bold">${formData.budget.toLocaleString()}</span></p>
                   <p>Dates: <span className="text-on-surface">{formData.startDate} to {formData.endDate}</span></p>
                 </div>
               </Card>
 
               <Card className="bg-primary/5 border-primary/30">
-                <h4 className="text-xs font-mono uppercase text-primary mb-3">AI Forecasted Performance</h4>
-                <div className="space-y-2 text-xs font-mono">
-                  <p>Est. Total Reach: <span className="text-tertiary font-bold">14.5M - 18.2M</span></p>
-                  <p>Est. ROI Multiplier: <span className="text-tertiary font-bold">5.1x</span></p>
-                  <p>Recommended Creators: <span className="text-secondary font-bold">12 Verified Creators</span></p>
+                <h4 className="text-xs font-mono uppercase text-primary mb-3">Database Lifecycle Safeguards</h4>
+                <div className="space-y-2 text-xs font-mono text-on-surface-variant">
+                  <p className="flex items-center gap-1 text-green-400 font-bold"><CheckCircle className="w-3.5 h-3.5" /> {selectedCreatorIds.length} Selected creators retained in MongoDB</p>
+                  <p className="flex items-center gap-1 text-amber-400"><CheckCircle className="w-3.5 h-3.5" /> Unselected comparison records deleted post-launch</p>
+                  <p className="flex items-center gap-1 text-blue-400"><CheckCircle className="w-3.5 h-3.5" /> Transaction rollback protection active</p>
                 </div>
               </Card>
             </div>
@@ -370,7 +415,7 @@ export const CampaignWizard = () => {
             </Button>
           ) : (
             <Button variant="primary" onClick={handleFinish} icon={Sparkles} className="shadow-glow-primary">
-              Run AI Creator Matching
+              Create Campaign & Clean Database
             </Button>
           )}
         </div>

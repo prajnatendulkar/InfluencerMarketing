@@ -37,8 +37,8 @@ userSchema.pre('save', function (next) {
   } else if (this.brandName && !this.companyName) {
     this.companyName = this.brandName;
   }
-  // If user is owner or brand manager without brandId, set brandId to self
-  if (!this.brandId && ['owner', 'brand_manager', 'super_admin'].includes(this.role)) {
+  // If user is owner or manager without brandId, set brandId to self
+  if (!this.brandId && ['owner', 'admin', 'manager', 'super_admin'].includes(this.role)) {
     this.brandId = this._id;
   }
   next();

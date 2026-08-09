@@ -21,10 +21,54 @@ export const login = async (req, res, next) => {
   }
 };
 
+export const initiateGoogleAuth = async (req, res, next) => {
+  try {
+    const authUrl = authService.getGoogleAuthUrl();
+    if (req.query.json === 'true') {
+      return res.status(200).json(new ApiResponse(200, { url: authUrl }, 'Google auth URL generated'));
+    }
+    res.redirect(authUrl);
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const googleCallback = async (req, res, next) => {
+  const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:5173';
+  try {
+    const { code, error } = req.query;
+    if (error) {
+      console.error('[GoogleCallback Error]', error);
+      return res.redirect(`${frontendUrl}/login?error=${encodeURIComponent(error)}`);
+    }
+
+    if (!code) {
+      return res.redirect(`${frontendUrl}/login?error=missing_code`);
+    }
+
+    const result = await authService.handleGoogleCallback(code);
+    const userJson = encodeURIComponent(JSON.stringify(result.user));
+    const token = result.accessToken;
+
+    res.redirect(`${frontendUrl}/login?token=${token}&user=${userJson}`);
+  } catch (error) {
+    console.error('[GoogleCallback Exception]', error.message);
+    res.redirect(`${frontendUrl}/login?error=${encodeURIComponent(error.message || 'google_auth_failed')}`);
+  }
+};
+
 export const googleAuth = async (req, res, next) => {
   try {
-    const idToken = req.body.idToken || req.body.token || req.body.credential;
-    const result = await authService.handleGoogleOAuth(idToken);
+    const { code, idToken, token, credential } = req.body;
+    let result;
+    if (code) {
+      result = await authService.handleGoogleCallback(code);
+    } else {
+      const payloadToken = idToken || token || credential;
+      result = await authService.handleGoogleOAuth(payloadToken);
+    }
+    console.log('[Auth Dev Log] Google authentication successful');
+    console.log('[Auth Dev Log] Application JWT generated:', result && result.accessToken ? 'YES' : 'NO');
     res.status(200).json(new ApiResponse(200, result, 'Google authentication successful'));
   } catch (error) {
     next(error);
@@ -34,7 +78,7 @@ export const googleAuth = async (req, res, next) => {
 export const completeProfile = async (req, res, next) => {
   try {
     const { companyName, password, website, industry, companySize } = req.body;
-    const userId = req.user.id;
+    const userId = req.user ? (req.user._id ? req.user._id.toString() : req.user.id) : null;
     const result = await authService.completeProfile(userId, {
       companyName,
       password,

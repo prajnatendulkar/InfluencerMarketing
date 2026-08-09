@@ -1,0 +1,275 @@
+import { youtubeService } from '../services/youtubeService.js';
+import { youtubeNicheService } from '../services/youtubeNicheService.js';
+import { Influencer } from '../models/Influencer.js';
+import { ApiResponse, ApiError } from '../utils/apiError.js';
+
+/**
+ * Format raw creator object into normalized Recommendation response schema (Requirement 9)
+ */
+const normalizeCreatorResponse = (creator, productDomain = '', niche = '') => {
+  const classification = youtubeNicheService.classifyCreator(creator, productDomain, niche);
+
+  return {
+    platform: 'YouTube',
+    channelId: creator.channelId,
+    channelName: creator.channelName,
+    username: creator.handle || `@${creator.channelId}`,
+    handle: creator.handle || `@${creator.channelId}`,
+    thumbnail: creator.thumbnail,
+    channelUrl: creator.channelUrl || `https://www.youtube.com/channel/${creator.channelId}`,
+    subscribers: creator.subscribers !== null && creator.subscribers !== undefined ? creator.subscribers : 0,
+    totalViews: creator.totalViews || 0,
+    videoCount: creator.videoCount || 0,
+    averageViews: creator.averageViews || 0,
+    averageLikes: creator.averageLikes || 0,
+    averageComments: creator.averageComments || 0,
+    engagementRate: creator.engagementRate || 0,
+    productDomain: classification.productDomain,
+    niche: classification.niche,
+    nicheConfidence: classification.nicheConfidence,
+    productDomainMatch: classification.productDomainMatch,
+    matchedKeywords: classification.matchedKeywords,
+    lastUpdated: creator.lastUpdated || new Date().toISOString(),
+    country: creator.country || 'N/A',
+    description: creator.description || '',
+    recentVideos: creator.recentVideos || [],
+    dataSource: 'youtube_api',
+  };
+};
+
+/**
+ * Helper to upsert a creator into MongoDB ONLY when user clicks Compare (Requirement 1)
+ */
+export const saveCreatorToMongoDB = async (normalizedCreator) => {
+  try {
+    const filter = { platform: 'YouTube', channelId: normalizedCreator.channelId };
+
+    const updateDoc = {
+      name: normalizedCreator.channelName,
+      handle: normalizedCreator.username || normalizedCreator.handle,
+      avatar: normalizedCreator.thumbnail || '',
+      platform: 'YouTube',
+      platformId: normalizedCreator.channelId,
+      channelId: normalizedCreator.channelId,
+      subscribers: normalizedCreator.subscribers || 0,
+      followers: formatCount(normalizedCreator.subscribers),
+      followersCount: normalizedCreator.subscribers || 0,
+      engagementRate: `${normalizedCreator.engagementRate}%`,
+      matchScore: Math.round((normalizedCreator.nicheConfidence || 0.85) * 100),
+      location: normalizedCreator.country || 'Global',
+      verified: true,
+      totalViews: normalizedCreator.totalViews,
+      videoCount: normalizedCreator.videoCount,
+      averageViews: normalizedCreator.averageViews,
+      averageLikes: normalizedCreator.averageLikes,
+      averageComments: normalizedCreator.averageComments,
+      productDomainMatch: normalizedCreator.productDomainMatch,
+      productDomain: normalizedCreator.productDomain,
+      niche: normalizedCreator.niche,
+      nicheConfidence: normalizedCreator.nicheConfidence,
+      matchedKeywords: normalizedCreator.matchedKeywords,
+      dataSource: 'youtube_api',
+      comparisonStatus: 'compared',
+      lastUpdated: new Date(),
+    };
+
+    const options = { upsert: true, new: true, setDefaultsOnInsert: true };
+    const doc = await Influencer.findOneAndUpdate(filter, updateDoc, options);
+    return doc;
+  } catch (err) {
+    console.warn(`[MongoDB Warning] Could not save YouTube creator ${normalizedCreator.channelId}:`, err.message);
+    throw err;
+  }
+};
+
+function formatCount(num) {
+  if (!num) return 'N/A';
+  if (num >= 1000000) return `${(num / 1000000).toFixed(1)}M`;
+  if (num >= 1000) return `${(num / 1000).toFixed(1)}K`;
+  return num.toString();
+}
+
+/**
+ * GET /api/v1/social/youtube/search
+ * Search YouTube creators/channels (DOES NOT STORE TO MONGODB AUTOMATICALLY)
+ */
+export const searchCreatorsController = async (req, res, next) => {
+  try {
+    const { query, q, search, productDomain, niche } = req.query;
+    const searchTerm = query || q || search || '';
+
+    if (!searchTerm.trim()) {
+      return res.status(400).json(new ApiError(400, 'Search query parameter is required'));
+    }
+
+    const rawCreators = await youtubeService.searchCreators(searchTerm, 12);
+    const normalized = rawCreators.map((raw) => normalizeCreatorResponse(raw, productDomain, niche));
+
+    res.status(200).json(new ApiResponse(200, normalized, 'YouTube creators retrieved successfully'));
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * GET /api/v1/social/youtube/channel/:channelId
+ */
+export const getChannelDetailsController = async (req, res, next) => {
+  try {
+    const { channelId } = req.params;
+    const { productDomain, niche } = req.query;
+
+    if (!channelId) {
+      return res.status(400).json(new ApiError(400, 'Channel ID is required'));
+    }
+
+    const raw = await youtubeService.getChannelById(channelId);
+    const normalized = normalizeCreatorResponse(raw, productDomain, niche);
+
+    res.status(200).json(new ApiResponse(200, normalized, 'YouTube channel details retrieved'));
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * GET /api/v1/social/youtube/channel/:channelId/videos
+ */
+export const getChannelVideosController = async (req, res, next) => {
+  try {
+    const { channelId } = req.params;
+    const maxResults = Number(req.query.maxResults) || 10;
+
+    if (!channelId) {
+      return res.status(400).json(new ApiError(400, 'Channel ID is required'));
+    }
+
+    let channel;
+    try {
+      channel = await youtubeService.getChannelById(channelId);
+    } catch (e) {}
+
+    let videos = [];
+    if (channel && channel.recentVideos && channel.recentVideos.length > 0) {
+      videos = channel.recentVideos;
+    } else {
+      videos = await youtubeService.getChannelVideosBySearch(channelId, maxResults);
+    }
+
+    res.status(200).json(new ApiResponse(200, videos, 'Channel videos retrieved successfully'));
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * GET /api/v1/social/youtube/video/:videoId/comments
+ */
+export const getVideoCommentsController = async (req, res, next) => {
+  try {
+    const { videoId } = req.params;
+    const { pageToken, maxResults } = req.query;
+
+    if (!videoId) {
+      return res.status(400).json(new ApiError(400, 'Video ID is required'));
+    }
+
+    const result = await youtubeService.getVideoComments(videoId, pageToken, Number(maxResults) || 20);
+    res.status(200).json(new ApiResponse(200, result, 'Video comments retrieved successfully'));
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * GET /api/v1/social/youtube/channel/:channelId/comments
+ */
+export const getChannelCommentsController = async (req, res, next) => {
+  try {
+    const { channelId } = req.params;
+    const { pageToken, maxResults } = req.query;
+
+    if (!channelId) {
+      return res.status(400).json(new ApiError(400, 'Channel ID is required'));
+    }
+
+    const result = await youtubeService.getChannelComments(channelId, pageToken, Number(maxResults) || 20);
+    res.status(200).json(new ApiResponse(200, result, 'Channel comments retrieved successfully'));
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * GET /api/v1/social/youtube/recommendations
+ * Filtered YouTube creators (DOES NOT STORE TO MONGODB AUTOMATICALLY)
+ */
+export const getRecommendationsController = async (req, res, next) => {
+  try {
+    const { productDomain, niche, search, query, pageToken } = req.query;
+    const searchTerm = (search || query || '').trim();
+    const domainFilter = productDomain && productDomain !== 'All Domains' && productDomain !== 'All' ? productDomain : '';
+    const nicheFilter = niche && niche !== 'All Niches' && niche !== 'All' ? niche : '';
+
+    let rawCreators = [];
+    let nextPageToken = null;
+
+    let targetSearchQuery = searchTerm;
+
+    if (!targetSearchQuery) {
+      if (domainFilter && nicheFilter) {
+        targetSearchQuery = `${domainFilter} ${nicheFilter}`;
+      } else if (domainFilter) {
+        if (domainFilter === 'Food') targetSearchQuery = 'food cooking recipes';
+        else if (domainFilter === 'Fitness') targetSearchQuery = 'fitness workout gym';
+        else if (domainFilter === 'Cosmetics') targetSearchQuery = 'beauty makeup skincare';
+      } else if (nicheFilter) {
+        targetSearchQuery = `${nicheFilter} channel`;
+      } else {
+        targetSearchQuery = 'popular YouTube creators';
+      }
+    }
+
+    try {
+      const searchRes = await youtubeService.searchCreatorsWithPagination(targetSearchQuery, 12, pageToken);
+      rawCreators = searchRes.items || [];
+      nextPageToken = searchRes.nextPageToken || null;
+    } catch (apiErr) {
+      return next(apiErr);
+    }
+
+    let creators = rawCreators.map((raw) => normalizeCreatorResponse(raw, domainFilter, nicheFilter));
+
+    if (domainFilter) {
+      creators = creators.filter((c) => {
+        if (c.productDomain && c.productDomain.toLowerCase() === domainFilter.toLowerCase()) return true;
+        if (c.productDomainMatch === true) return true;
+        return false;
+      });
+    }
+
+    if (nicheFilter) {
+      creators = creators.filter((c) => {
+        if (c.niche && c.niche.toLowerCase() === nicheFilter.toLowerCase()) return true;
+        if (c.matchedKeywords && c.matchedKeywords.some((k) => k.toLowerCase().includes(nicheFilter.toLowerCase()))) return true;
+        return false;
+      });
+    }
+
+    res.status(200).json(
+      new ApiResponse(
+        200,
+        {
+          creators,
+          nextPageToken,
+          totalCount: creators.length,
+          productDomain: domainFilter || 'All',
+          niche: nicheFilter || 'All Niches',
+        },
+        'YouTube creator recommendations generated successfully'
+      )
+    );
+  } catch (error) {
+    next(error);
+  }
+};

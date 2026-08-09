@@ -60,6 +60,16 @@ export const CompleteProfilePage = () => {
   const watchedPassword = watch('password') || '';
 
   const onSubmit = async (data) => {
+    const currentToken = localStorage.getItem('influxai_token');
+    const hasToken = !!currentToken && currentToken !== 'undefined' && currentToken !== 'null';
+    console.log(`[Auth Dev Log] Complete profile request token present: ${hasToken ? 'YES' : 'NO'}`);
+
+    if (!hasToken) {
+      toastError('Authentication token missing. Please sign in with Google or Email first.');
+      navigate('/login');
+      return;
+    }
+
     try {
       await completeBrandProfile({
         companyName: data.companyName,
