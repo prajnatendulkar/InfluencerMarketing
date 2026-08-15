@@ -57,7 +57,7 @@ export const SecurityCompliancePage = () => {
             <span>YouTube Key & Secret Isolation</span>
           </div>
           <p className="text-on-surface-variant text-[11px] leading-relaxed">
-            YouTube Data API v3 key (`YOUTUBE_API_KEY`), MongoDB connection string, and JWT Secrets are stored exclusively in backend <code>.env</code> environment variables. Keys are never rendered or transmitted to frontend browser bundles.
+            YouTube Data API v3 key, MongoDB connection string, and JWT Secrets are stored exclusively in backend <code>.env</code> environment variables. Keys are never rendered or transmitted to frontend browser bundles.
           </p>
         </div>
       </div>

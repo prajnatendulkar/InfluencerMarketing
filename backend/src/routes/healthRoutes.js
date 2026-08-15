@@ -1,14 +1,16 @@
 import express from 'express';
 import mongoose from 'mongoose';
+import { checkPythonAIHealth } from '../services/pythonAIService.js';
 
 const router = express.Router();
 
-router.get('/', (req, res) => {
+router.get('/', async (req, res) => {
   const isMongoConnected = mongoose.connection.readyState === 1;
   const isYouTubeConfigured = Boolean(process.env.YOUTUBE_API_KEY && process.env.YOUTUBE_API_KEY !== 'YOUR_YOUTUBE_API_KEY_HERE');
   const isSmtpConfigured = Boolean(process.env.SMTP_USER && process.env.SMTP_PASS);
+  const isPythonAiConnected = await checkPythonAIHealth();
 
-  const overallStatus = isMongoConnected ? 'operational' : 'degraded';
+  const overallStatus = (isMongoConnected && isPythonAiConnected) ? 'operational' : 'degraded';
 
   res.status(200).json({
     success: true,
@@ -27,6 +29,11 @@ router.get('/', (req, res) => {
         status: isMongoConnected ? 'operational' : 'unavailable',
         readyState: mongoose.connection.readyState,
         description: isMongoConnected ? 'Connected to MongoDB Cluster' : 'Database connection offline',
+      },
+      pythonAi: {
+        name: 'Python AI Microservice',
+        status: isPythonAiConnected ? 'operational' : 'unavailable',
+        description: isPythonAiConnected ? 'Python AI FastAPI service reachable' : 'Python AI service offline or unreachable',
       },
       youtubeApi: {
         name: 'YouTube Data API v3',

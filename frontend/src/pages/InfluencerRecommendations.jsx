@@ -102,7 +102,7 @@ export const InfluencerRecommendations = () => {
   const [youtubeCreators, setYoutubeCreators] = useState([]);
   const [selectedIds, setSelectedIds] = useState(location.state?.ids || []);
 
-  // Local Form Input States (Updated only via user actions; no onChange API calls)
+  // Local Form Input States
   const [search, setSearch] = useState('');
   const [platform, setPlatform] = useState('YouTube');
   const [productDomain, setProductDomain] = useState('All Domains');
@@ -123,6 +123,7 @@ export const InfluencerRecommendations = () => {
   const [ytComments, setYtComments] = useState([]);
   const [commentsNextPageToken, setCommentsNextPageToken] = useState(null);
   const [commentsDisabled, setCommentsDisabled] = useState(false);
+  const [commentsMessage, setCommentsMessage] = useState('');
   const [inspectorLoading, setInspectorLoading] = useState(false);
 
   const handleProductDomainChange = (e) => {
@@ -141,7 +142,6 @@ export const InfluencerRecommendations = () => {
     const isDomainSelected = productDomain !== 'All Domains' && productDomain !== 'All';
     const isNicheSelected = niche !== 'All Niches' && niche !== 'All';
 
-    // Validation: Require at least 1 meaningful search parameter before calling API
     if (!trimmedSearch && !isDomainSelected && !isNicheSelected) {
       setValidationError('Enter a creator name, keyword, or select a specific filter to search.');
       return;
@@ -254,13 +254,14 @@ export const InfluencerRecommendations = () => {
     setInspectorModalOpen(true);
     setInspectorTab('videos');
     setYtVideos(creator.recentVideos || []);
+    setYtComments([]);
+    setCommentsDisabled(false);
+    setCommentsMessage('');
     setInspectorLoading(true);
 
     try {
-      if (!creator.recentVideos || creator.recentVideos.length === 0) {
-        const vids = await youtubeService.getChannelVideos(creator.channelId, 10);
-        setYtVideos(vids);
-      }
+      const vids = await youtubeService.getChannelVideos(creator.channelId, 10);
+      setYtVideos(vids || []);
     } catch (err) {
       console.warn('Could not fetch channel videos for inspector:', err);
     } finally {
@@ -272,18 +273,25 @@ export const InfluencerRecommendations = () => {
     if (!selectedYtCreator) return;
     setInspectorLoading(true);
     setCommentsDisabled(false);
+    setCommentsMessage('');
 
     try {
       const res = await youtubeService.getChannelComments(selectedYtCreator.channelId, pageTokenParam, 15);
       if (res.commentsDisabled) {
         setCommentsDisabled(true);
+        setCommentsMessage(res.message || 'Comments are disabled for this YouTube channel or content.');
         setYtComments([]);
       } else {
         setYtComments(pageTokenParam ? [...ytComments, ...(res.comments || [])] : res.comments || []);
         setCommentsNextPageToken(res.nextPageToken || null);
+        if (!res.comments || res.comments.length === 0) {
+          setCommentsMessage('No public comments available for this channel.');
+        }
       }
     } catch (err) {
       console.warn('Could not fetch channel comments:', err);
+      setCommentsDisabled(true);
+      setCommentsMessage('Comments are unavailable for this content.');
     } finally {
       setInspectorLoading(false);
     }
@@ -443,7 +451,7 @@ export const InfluencerRecommendations = () => {
         </div>
       )}
 
-      {/* Results Header (Rendered after a search is executed) */}
+      {/* Results Header */}
       {hasSearched && !loading && (
         <div className="flex items-center justify-between">
           <p className="text-xs font-mono text-on-surface-variant">
@@ -460,20 +468,26 @@ export const InfluencerRecommendations = () => {
 
       {/* State B: Loading Skeleton */}
       {loading && (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {[1, 2, 3, 4, 5, 6].map((i) => (
-            <div key={i} className="h-80 rounded-3xl bg-surface-container/40 border border-outline/10 animate-pulse" />
-          ))}
+        <div className="space-y-4">
+          <div className="text-center py-4 font-mono text-xs text-primary animate-pulse flex items-center justify-center gap-2">
+            <RefreshCw className="w-4 h-4 animate-spin" />
+            <span>Searching YouTube Data API & processing channels...</span>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            {[1, 2, 3, 4, 5, 6].map((i) => (
+              <div key={i} className="h-80 rounded-3xl bg-surface-container/40 border border-outline/10 animate-pulse" />
+            ))}
+          </div>
         </div>
       )}
 
-      {/* State C: Empty Results State (Search executed but 0 creators returned) */}
+      {/* State C: Empty Results State */}
       {hasSearched && !loading && !apiError && youtubeCreators.length === 0 && (
         <div className="text-center py-16 bg-surface-container/40 border border-outline/20 rounded-3xl p-8 backdrop-blur-md max-w-2xl mx-auto space-y-4">
           <div className="w-16 h-16 rounded-full bg-surface-container-high border border-outline/30 flex items-center justify-center mx-auto text-on-surface-variant">
             <Youtube className="w-8 h-8 text-primary" />
           </div>
-          <h3 className="text-xl font-bold text-on-surface">No YouTube creators found for these filters</h3>
+          <h3 className="text-xl font-bold text-on-surface">No YouTube creators found for this search</h3>
           <p className="text-xs text-on-surface-variant font-mono leading-relaxed max-w-md mx-auto">
             No creators matched your search query or selected product domain filters. Try adjusting your search keywords or clearing your filters.
           </p>
@@ -514,7 +528,7 @@ export const InfluencerRecommendations = () => {
                       <MatchScorePill score={confidencePct} />
                     </div>
 
-                    {/* Creator Tags & Secondary Domains */}
+                    {/* Creator Tags */}
                     <div className="flex flex-wrap gap-2 mb-4">
                       <Badge variant="primary" className="text-xs font-mono flex items-center gap-1">
                         <Youtube className="w-3 h-3 text-red-500" />
@@ -677,7 +691,7 @@ export const InfluencerRecommendations = () => {
               <button
                 onClick={() => {
                   setInspectorTab('comments');
-                  if (ytComments.length === 0) loadChannelComments();
+                  if (ytComments.length === 0 && !commentsDisabled) loadChannelComments();
                 }}
                 className={`px-4 py-2 text-xs font-mono font-bold border-b-2 transition-colors ${inspectorTab === 'comments' ? 'border-primary text-primary' : 'border-transparent text-on-surface-variant'
                   }`}
@@ -689,33 +703,52 @@ export const InfluencerRecommendations = () => {
             {/* Videos Tab */}
             {inspectorTab === 'videos' && (
               <div className="space-y-4">
-                {inspectorLoading && <p className="text-xs font-mono text-on-surface-variant">Loading real videos...</p>}
+                {inspectorLoading && <p className="text-xs font-mono text-on-surface-variant">Loading real videos from YouTube API...</p>}
                 {!inspectorLoading && ytVideos.length === 0 && (
-                  <p className="text-xs font-mono text-on-surface-variant">No recent videos retrieved for this channel.</p>
+                  <div className="p-6 text-center bg-surface-container/40 rounded-2xl border border-outline/10 text-xs font-mono text-on-surface-variant">
+                    No recent videos retrieved for this channel.
+                  </div>
                 )}
                 {!inspectorLoading && ytVideos.length > 0 && (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     {ytVideos.map((vid, idx) => (
-                      <div key={idx} className="p-4 rounded-2xl bg-surface-container/60 border border-outline/15 space-y-2">
-                        <div className="flex gap-3">
-                          {vid.thumbnail && (
-                            <img src={vid.thumbnail} alt={vid.title} className="w-24 h-16 object-cover rounded-lg shrink-0" />
-                          )}
-                          <div>
-                            <h4 className="font-bold text-xs text-on-surface line-clamp-2">{vid.title}</h4>
-                            <p className="text-[10px] font-mono text-on-surface-variant mt-1">{vid.publishedAt ? new Date(vid.publishedAt).toLocaleDateString() : ''}</p>
+                      <div key={idx} className="p-4 rounded-2xl bg-surface-container/60 border border-outline/15 space-y-3 flex flex-col justify-between">
+                        <div className="space-y-2">
+                          <div className="flex gap-3">
+                            {vid.thumbnail && (
+                              <img src={vid.thumbnail} alt={vid.title} className="w-24 h-16 object-cover rounded-lg shrink-0" />
+                            )}
+                            <div>
+                              <a
+                                href={vid.videoUrl || `https://www.youtube.com/watch?v=${vid.videoId}`}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="font-bold text-xs text-on-surface hover:text-primary transition-colors line-clamp-2"
+                              >
+                                {vid.title}
+                              </a>
+                              <p className="text-[10px] font-mono text-on-surface-variant mt-1">
+                                {vid.publishedAt ? new Date(vid.publishedAt).toLocaleDateString() : 'N/A'}
+                              </p>
+                            </div>
                           </div>
                         </div>
 
                         <div className="flex flex-wrap items-center justify-between text-[10px] font-mono text-on-surface-variant pt-2 border-t border-outline/10 gap-2">
                           <div className="flex items-center gap-3">
-                            <span className="flex items-center gap-1"><Eye className="w-3 h-3 text-primary" /> {formatNumber(vid.views !== undefined && vid.views !== null ? vid.views : vid.viewCount)}</span>
-                            <span className="flex items-center gap-1"><ThumbsUp className="w-3 h-3 text-secondary" /> {formatNumber(vid.likes !== undefined && vid.likes !== null ? vid.likes : vid.likeCount)}</span>
-                            <span className="flex items-center gap-1"><MessageSquare className="w-3 h-3 text-accent" /> {formatNumber(vid.comments !== undefined && vid.comments !== null ? vid.comments : vid.commentCount)}</span>
+                            <span className="flex items-center gap-1" title="Views"><Eye className="w-3 h-3 text-primary" /> {formatNumber(vid.views ?? vid.viewCount)}</span>
+                            <span className="flex items-center gap-1" title="Likes"><ThumbsUp className="w-3 h-3 text-secondary" /> {formatNumber(vid.likes ?? vid.likeCount)}</span>
+                            <span className="flex items-center gap-1" title="Comments"><MessageSquare className="w-3 h-3 text-accent" /> {formatNumber(vid.comments ?? vid.commentCount)}</span>
                           </div>
-                          <span className="font-bold text-primary px-2 py-0.5 rounded bg-primary/10 border border-primary/20">
-                            Eng: {vid.engagementRate !== undefined && vid.engagementRate !== null ? `${vid.engagementRate}%` : 'N/A'}
-                          </span>
+
+                          <a
+                            href={vid.videoUrl || `https://www.youtube.com/watch?v=${vid.videoId}`}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center text-[10px] font-mono text-primary hover:underline"
+                          >
+                            Watch <ExternalLink className="w-3 h-3 ml-1" />
+                          </a>
                         </div>
                       </div>
                     ))}
@@ -728,21 +761,40 @@ export const InfluencerRecommendations = () => {
             {inspectorTab === 'comments' && (
               <div className="space-y-4">
                 {inspectorLoading && <p className="text-xs font-mono text-on-surface-variant">Loading real comments from YouTube API...</p>}
-                {commentsDisabled && (
-                  <p className="text-xs font-mono text-amber-400">Comments are disabled for this YouTube channel or video.</p>
+
+                {(commentsDisabled || commentsMessage) && (
+                  <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/20 text-xs font-mono text-amber-300 flex items-center gap-2">
+                    <AlertCircle className="w-4 h-4 text-amber-400 shrink-0" />
+                    <span>{commentsMessage || 'Comments are unavailable for this content.'}</span>
+                  </div>
                 )}
-                {!inspectorLoading && !commentsDisabled && ytComments.length === 0 && (
-                  <p className="text-xs font-mono text-on-surface-variant">No comments retrieved for this channel.</p>
-                )}
-                {!inspectorLoading && ytComments.length > 0 && (
+
+                {!inspectorLoading && !commentsDisabled && ytComments.length > 0 && (
                   <div className="space-y-3 max-h-80 overflow-y-auto pr-2">
                     {ytComments.map((cmt, idx) => (
-                      <div key={idx} className="p-3 rounded-xl bg-surface-container/60 border border-outline/10 space-y-1">
+                      <div key={idx} className="p-3 rounded-xl bg-surface-container/60 border border-outline/10 space-y-1.5">
                         <div className="flex items-center justify-between text-[11px] font-mono">
-                          <span className="font-bold text-primary">{cmt.authorDisplayName}</span>
-                          <span className="text-[10px] text-on-surface-variant">{cmt.publishedAt ? new Date(cmt.publishedAt).toLocaleDateString() : ''}</span>
+                          <div className="flex items-center gap-2">
+                            {cmt.authorAvatar && (
+                              <img src={cmt.authorAvatar} alt={cmt.author} className="w-5 h-5 rounded-full object-cover" />
+                            )}
+                            <span className="font-bold text-primary">{cmt.author || cmt.authorDisplayName || 'Anonymous User'}</span>
+                          </div>
+                          <span className="text-[10px] text-on-surface-variant">
+                            {cmt.publishedAt ? new Date(cmt.publishedAt).toLocaleDateString() : ''}
+                          </span>
                         </div>
-                        <p className="text-xs text-on-surface leading-relaxed">{cmt.textDisplay}</p>
+                        <p className="text-xs text-on-surface leading-relaxed pl-7">{cmt.text || cmt.textDisplay || ''}</p>
+                        <div className="flex items-center justify-between pl-7 text-[10px] font-mono text-on-surface-variant pt-1">
+                          <span className="flex items-center gap-1">
+                            <ThumbsUp className="w-3 h-3 text-secondary" /> {cmt.likes || cmt.likeCount || 0} likes
+                          </span>
+                          {cmt.youtubeLink && (
+                            <a href={cmt.youtubeLink} target="_blank" rel="noreferrer" className="text-primary hover:underline flex items-center">
+                              View on YouTube <ExternalLink className="w-3 h-3 ml-1" />
+                            </a>
+                          )}
+                        </div>
                       </div>
                     ))}
 

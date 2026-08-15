@@ -5,15 +5,35 @@ export const connectDB = async () => {
     // Disable command buffering to prevent queries from hanging 10,000ms when DB is disconnected
     mongoose.set('bufferCommands', false);
 
-    const conn = await mongoose.connect(
-      process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/influxai_db',
-      {
-        serverSelectionTimeoutMS: 2000,
-        connectTimeoutMS: 2000,
+    // Attempt primary connection
+    try {
+      const conn = await mongoose.connect(
+        process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/influxai_db',
+        {
+          serverSelectionTimeoutMS: 2000,
+          connectTimeoutMS: 2000,
+        }
+      );
+      console.log(`[MongoDB] Database connected successfully: ${conn.connection.host}`);
+      return;
+    } catch (primaryErr) {
+      console.warn('[MongoDB] Primary connection failed, attempting fallback to localhost:', primaryErr.message);
+      // Fallback to localhost MongoDB
+      try {
+        const fallbackConn = await mongoose.connect('mongodb://127.0.0.1:27017/influxai_db', {
+          serverSelectionTimeoutMS: 5000,
+          connectTimeoutMS: 5000,
+        });
+        console.log(`[MongoDB] Fallback connection established: ${fallbackConn.connection.host}`);
+        return;
+      } catch (fallbackErr) {
+        console.error('[MongoDB] Both primary and fallback connections failed:', fallbackErr.message);
+        process.exit(1);
       }
-    );
-    console.log(`[MongoDB] Database connected successfully: ${conn.connection.host}`);
+    }
   } catch (error) {
-    console.warn(`[MongoDB] Warning: Database connection issue (${error.message}). Backend will operate with fast fallback mode.`);
+    console.error(`[MongoDB] Connection error: ${error.message}`);
+    // Exit process to avoid running without a database
+    process.exit(1);
   }
 };

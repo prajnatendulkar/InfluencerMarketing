@@ -5,7 +5,7 @@ import { ApiResponse, ApiError } from '../utils/apiError.js';
 import { countryToRegion } from '../utils/geoMapper.js';
 
 /**
- * Format raw creator object into normalized Recommendation response schema (Requirement 9)
+ * Format raw creator object into normalized Recommendation response schema
  */
 const normalizeCreatorResponse = (creator, productDomain = '', niche = '') => {
   const classification = youtubeNicheService.classifyCreator(creator, productDomain, niche);
@@ -109,7 +109,7 @@ export const searchCreatorsController = async (req, res, next) => {
       return res.status(400).json(new ApiError(400, 'Search query parameter is required'));
     }
 
-    const rawCreators = await youtubeService.searchCreators(searchTerm, 12);
+    const rawCreators = await youtubeService.searchCreators(searchTerm, 24);
     const normalized = rawCreators.map((raw) => normalizeCreatorResponse(raw, productDomain, niche));
 
     res.status(200).json(new ApiResponse(200, normalized, 'YouTube creators retrieved successfully'));
@@ -151,18 +151,7 @@ export const getChannelVideosController = async (req, res, next) => {
       return res.status(400).json(new ApiError(400, 'Channel ID is required'));
     }
 
-    let channel;
-    try {
-      channel = await youtubeService.getChannelById(channelId);
-    } catch (e) {}
-
-    let videos = [];
-    if (channel && channel.recentVideos && channel.recentVideos.length > 0) {
-      videos = channel.recentVideos;
-    } else {
-      videos = await youtubeService.getChannelVideosBySearch(channelId, maxResults);
-    }
-
+    const videos = await youtubeService.getChannelVideos(channelId, maxResults);
     res.status(200).json(new ApiResponse(200, videos, 'Channel videos retrieved successfully'));
   } catch (error) {
     next(error);
@@ -181,7 +170,7 @@ export const getVideoCommentsController = async (req, res, next) => {
       return res.status(400).json(new ApiError(400, 'Video ID is required'));
     }
 
-    const result = await youtubeService.getVideoComments(videoId, pageToken, Number(maxResults) || 20);
+    const result = await youtubeService.getVideoComments(videoId, pageToken, Number(maxResults) || 15);
     res.status(200).json(new ApiResponse(200, result, 'Video comments retrieved successfully'));
   } catch (error) {
     next(error);
@@ -200,7 +189,7 @@ export const getChannelCommentsController = async (req, res, next) => {
       return res.status(400).json(new ApiError(400, 'Channel ID is required'));
     }
 
-    const result = await youtubeService.getChannelComments(channelId, pageToken, Number(maxResults) || 20);
+    const result = await youtubeService.getChannelComments(channelId, pageToken, Number(maxResults) || 15);
     res.status(200).json(new ApiResponse(200, result, 'Channel comments retrieved successfully'));
   } catch (error) {
     next(error);
@@ -209,7 +198,7 @@ export const getChannelCommentsController = async (req, res, next) => {
 
 /**
  * GET /api/v1/social/youtube/recommendations
- * Filtered YouTube creators (DOES NOT STORE TO MONGODB AUTOMATICALLY)
+ * Filtered YouTube creators
  */
 export const getRecommendationsController = async (req, res, next) => {
   try {
@@ -237,7 +226,7 @@ export const getRecommendationsController = async (req, res, next) => {
     let nextPageToken = null;
 
     try {
-      const searchRes = await youtubeService.searchCreatorsWithPagination(targetSearchQuery, 12, pageToken);
+      const searchRes = await youtubeService.searchCreatorsWithPagination(targetSearchQuery, 24, pageToken);
       rawCreators = searchRes.items || [];
       nextPageToken = searchRes.nextPageToken || null;
     } catch (apiErr) {
@@ -247,31 +236,41 @@ export const getRecommendationsController = async (req, res, next) => {
     let creators = rawCreators.map((raw) => normalizeCreatorResponse(raw, domainFilter, nicheFilter));
 
     if (domainFilter) {
+      const lowerDomain = domainFilter.toLowerCase();
       creators = creators.filter((c) => {
-        if (c.productDomain && c.productDomain.toLowerCase().includes(domainFilter.toLowerCase())) return true;
-        if (c.primaryProductDomain && c.primaryProductDomain.toLowerCase().includes(domainFilter.toLowerCase())) return true;
-        if (c.secondaryProductDomains && c.secondaryProductDomains.some((d) => d.toLowerCase().includes(domainFilter.toLowerCase()))) return true;
+        if (c.productDomain && c.productDomain.toLowerCase().includes(lowerDomain)) return true;
+        if (c.primaryProductDomain && c.primaryProductDomain.toLowerCase().includes(lowerDomain)) return true;
+        if (c.secondaryProductDomains && c.secondaryProductDomains.some((d) => d.toLowerCase().includes(lowerDomain))) return true;
         if (c.productDomainMatch === true) return true;
         return false;
       });
     }
 
     if (nicheFilter) {
+      const lowerNiche = nicheFilter.toLowerCase();
       creators = creators.filter((c) => {
-        if (c.niche && c.niche.toLowerCase().includes(nicheFilter.toLowerCase())) return true;
-        if (c.matchedKeywords && c.matchedKeywords.some((k) => k.toLowerCase().includes(nicheFilter.toLowerCase()))) return true;
+        if (c.niche && c.niche.toLowerCase().includes(lowerNiche)) return true;
+        if (c.matchedKeywords && c.matchedKeywords.some((k) => k.toLowerCase().includes(lowerNiche))) return true;
         return false;
       });
     }
 
     if (locationFilter) {
+      const lowerLoc = locationFilter.toLowerCase();
       creators = creators.filter((c) => {
-        if (c.creatorLocation && c.creatorLocation.toLowerCase() === locationFilter.toLowerCase()) return true;
-        if (c.country && c.country.toLowerCase() === locationFilter.toLowerCase()) return true;
-        if (c.country && countryToRegion(c.country).toLowerCase() === locationFilter.toLowerCase()) return true;
+        if (c.creatorLocation && c.creatorLocation.toLowerCase() === lowerLoc) return true;
+        if (c.country && c.country.toLowerCase() === lowerLoc) return true;
+        if (c.country && countryToRegion(c.country).toLowerCase() === lowerLoc) return true;
         return false;
       });
     }
+
+    // Sort creators by final match confidence (nicheConfidence or categoryConfidence) descending numeric
+    creators.sort((a, b) => {
+      const aScore = a.nicheConfidence !== undefined ? a.nicheConfidence : (a.categoryConfidence !== undefined ? a.categoryConfidence : 0);
+      const bScore = b.nicheConfidence !== undefined ? b.nicheConfidence : (b.categoryConfidence !== undefined ? b.categoryConfidence : 0);
+      return bScore - aScore;
+    });
 
     res.status(200).json(
       new ApiResponse(

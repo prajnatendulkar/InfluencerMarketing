@@ -15,10 +15,6 @@ dotenv.config();
 const app = express();
 const PORT = process.env.PORT || 5000;
 
-// Connect to MongoDB & Verify SMTP Connection
-connectDB();
-emailService.verifyConnection();
-
 // Security Middlewares
 app.use(helmet({ crossOriginOpenerPolicy: false }));
 
@@ -74,8 +70,11 @@ app.get('/health', (req, res) => {
 // Centralized Error Handling Middleware
 app.use(errorHandler);
 
-// Start Server
-app.listen(PORT, () => {
-  console.log(`[InfluxAI Backend] Server running in ${process.env.NODE_ENV || 'development'} mode on port ${PORT}`);
-});
-
+// Start Server after connecting to MongoDB
+(async () => {
+  await connectDB();
+  emailService.verifyConnection();
+  app.listen(PORT, () => {
+    console.log(`[InfluxAI Backend] Server running in ${process.env.NODE_ENV || 'development'} mode on port ${PORT}`);
+  });
+})();

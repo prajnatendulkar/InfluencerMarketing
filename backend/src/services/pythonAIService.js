@@ -1,14 +1,23 @@
 import axios from 'axios';
 
-const PYTHON_API = process.env.PYTHON_API_URL || 'http://127.0.0.1:8001';
+const PYTHON_API = process.env.PYTHON_API_URL || 'http://127.0.0.1:8000';
+
+export async function checkPythonAIHealth() {
+  try {
+    const response = await axios.get(`${PYTHON_API}/health`, { timeout: 2000 });
+    return response.status === 200 && response.data?.status === 'ok';
+  } catch (err) {
+    return false;
+  }
+}
 
 export async function analyzeComment(text) {
   try {
-    const response = await axios.post(`${PYTHON_API}/predict`, { text });
+    const response = await axios.post(`${PYTHON_API}/predict`, { text }, { timeout: 4000 });
     return response.data;
   } catch (err) {
-    console.error('Python AI Error:', err.message);
-    throw err;
+    console.error('[Python AI] Comment analysis error:', err.message);
+    throw new Error(`Python AI Service unavailable: ${err.message}`);
   }
 }
 
@@ -19,10 +28,11 @@ export async function analyzeCampaign(campaign) {
       campaign?.description ||
       campaign?.text ||
       '';
-    const response = await axios.post(`${PYTHON_API}/predict`, { text });
+    const response = await axios.post(`${PYTHON_API}/predict`, { text }, { timeout: 4000 });
     return response.data;
   } catch (err) {
-    console.error('Python AI Campaign Error:', err.message);
-    throw err;
+    console.error('[Python AI] Campaign analysis error:', err.message);
+    throw new Error(`Python AI Service unavailable: ${err.message}`);
   }
 }
+
