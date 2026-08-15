@@ -1,3 +1,4 @@
+import axios from 'axios'; // <--- Make sure axios is imported at the top
 import { youtubeService } from '../services/youtubeService.js';
 import { youtubeNicheService } from '../services/youtubeNicheService.js';
 import { Influencer } from '../models/Influencer.js';
@@ -62,6 +63,7 @@ export const saveCreatorToMongoDB = async (normalizedCreator) => {
       followers: formatCount(normalizedCreator.subscribers),
       followersCount: normalizedCreator.subscribers || 0,
       engagementRate: `${normalizedCreator.engagementRate}%`,
+      aiEngagementTier: normalizedCreator.aiEngagementTier || 'AVERAGE', // Save AI Tier
       matchScore: Math.round((normalizedCreator.nicheConfidence || 0.85) * 100),
       location: normalizedCreator.creatorLocation || normalizedCreator.country || 'Global',
       country: normalizedCreator.country || 'N/A',
@@ -139,9 +141,6 @@ export const getChannelDetailsController = async (req, res, next) => {
   }
 };
 
-/**
- * GET /api/v1/social/youtube/channel/:channelId/videos
- */
 export const getChannelVideosController = async (req, res, next) => {
   try {
     const { channelId } = req.params;
@@ -154,13 +153,10 @@ export const getChannelVideosController = async (req, res, next) => {
     const videos = await youtubeService.getChannelVideos(channelId, maxResults);
     res.status(200).json(new ApiResponse(200, videos, 'Channel videos retrieved successfully'));
   } catch (error) {
-    next(error);
+    res.status(200).json(new ApiResponse(200, [], 'No videos available'));
   }
 };
 
-/**
- * GET /api/v1/social/youtube/video/:videoId/comments
- */
 export const getVideoCommentsController = async (req, res, next) => {
   try {
     const { videoId } = req.params;
@@ -177,9 +173,6 @@ export const getVideoCommentsController = async (req, res, next) => {
   }
 };
 
-/**
- * GET /api/v1/social/youtube/channel/:channelId/comments
- */
 export const getChannelCommentsController = async (req, res, next) => {
   try {
     const { channelId } = req.params;
@@ -198,7 +191,7 @@ export const getChannelCommentsController = async (req, res, next) => {
 
 /**
  * GET /api/v1/social/youtube/recommendations
- * Filtered YouTube creators
+ * Filtered YouTube creators ranked by AI Engagement Tier
  */
 export const getRecommendationsController = async (req, res, next) => {
   try {
@@ -235,6 +228,29 @@ export const getRecommendationsController = async (req, res, next) => {
 
     let creators = rawCreators.map((raw) => normalizeCreatorResponse(raw, domainFilter, nicheFilter));
 
+    // --- CALL PYTHON AI FOR EACH CREATOR TO GET TIER ---
+    for (let creator of creators) {
+      try {
+        const aiResponse = await axios.post('http://127.0.0.1:8000/engagement-tier', {
+            likes: creator.averageLikes || 0,
+            views: creator.averageViews || 0,
+            subscribers: creator.subscribers || 0,
+            comments: creator.averageComments || 0
+        });
+
+        creator.aiEngagementTier = aiResponse.data.tier;
+        creator.aiConfidence = aiResponse.data.confidence;
+      } catch (err) {
+        creator.aiEngagementTier = "AVERAGE"; // Fallback if python is down
+        creator.aiConfidence = 0.80;
+        console.error('[AI Engagement] Axios error:', err.message);
+        if (err.response) {
+          console.error('Status:', err.response.status);
+          console.error('Data:', err.response.data);
+        }
+      }
+    }
+
     if (domainFilter) {
       const lowerDomain = domainFilter.toLowerCase();
       creators = creators.filter((c) => {
@@ -265,8 +281,18 @@ export const getRecommendationsController = async (req, res, next) => {
       });
     }
 
-    // Sort creators by final match confidence (nicheConfidence or categoryConfidence) descending numeric
+    // --- SORT CREATORS: AI Tier First, then Niche Confidence ---
+    const tierRanking = { "HIGHLY ENGAGED": 3, "AVERAGE": 2, "POOR": 1 };
+
     creators.sort((a, b) => {
+      const tierA = tierRanking[a.aiEngagementTier] || 2;
+      const tierB = tierRanking[b.aiEngagementTier] || 2;
+
+      if (tierA !== tierB) {
+        return tierB - tierA; // Higher AI tier comes first
+      }
+
+      // Fallback to niche confidence if tiers are equal
       const aScore = a.nicheConfidence !== undefined ? a.nicheConfidence : (a.categoryConfidence !== undefined ? a.categoryConfidence : 0);
       const bScore = b.nicheConfidence !== undefined ? b.nicheConfidence : (b.categoryConfidence !== undefined ? b.categoryConfidence : 0);
       return bScore - aScore;
@@ -283,7 +309,7 @@ export const getRecommendationsController = async (req, res, next) => {
           niche: nicheFilter || 'All Niches',
           creatorLocation: locationFilter || 'Any Location',
         },
-        'YouTube creator recommendations generated successfully'
+        'YouTube creator recommendations ranked by AI successfully'
       )
     );
   } catch (error) {

@@ -2,15 +2,23 @@ import api from './api';
 
 export const youtubeService = {
   /**
-   * Search YouTube creators via backend API
+   * Search YouTube creators via backend API with optional pageToken pagination
    */
-  async searchCreators({ query, productDomain = '', niche = '' }) {
+  async searchCreators({ query, productDomain = '', niche = '', pageToken = '' }) {
     try {
       const response = await api.get('/social/youtube/search', {
-        params: { query, productDomain, niche },
+        params: { query, productDomain, niche, pageToken },
       });
       const data = response.data || response;
-      return Array.isArray(data) ? data : (data.creators || []);
+
+      if (Array.isArray(data)) {
+        return { creators: data, nextPageToken: null };
+      }
+      return {
+        creators: data.creators || data.data || [],
+        nextPageToken: data.nextPageToken || null,
+        totalCount: data.totalCount || 0,
+      };
     } catch (error) {
       throw error;
     }
@@ -24,23 +32,26 @@ export const youtubeService = {
       const response = await api.get(`/social/youtube/channel/${channelId}`, {
         params: { productDomain, niche },
       });
-      return response.data || null;
+      const data = response.data || response;
+      return data.data || data || null;
     } catch (error) {
       throw error;
     }
   },
 
   /**
-   * Get YouTube channel videos with stats
+   * Get YouTube channel videos with stats for Inspector Modal
    */
   async getChannelVideos(channelId, maxResults = 10) {
     try {
       const response = await api.get(`/social/youtube/channel/${channelId}/videos`, {
         params: { maxResults },
       });
-      return response.data || [];
+      const data = response.data || response;
+      return data.data || data || [];
     } catch (error) {
-      throw error;
+      console.warn('Could not fetch channel videos:', error.message);
+      return [];
     }
   },
 
@@ -52,23 +63,26 @@ export const youtubeService = {
       const params = { maxResults };
       if (pageToken) params.pageToken = pageToken;
       const response = await api.get(`/social/youtube/video/${videoId}/comments`, { params });
-      return response.data || { comments: [], nextPageToken: null, commentsDisabled: false };
+      const data = response.data || response;
+      return data.data || data || { comments: [], nextPageToken: null, commentsDisabled: false };
     } catch (error) {
       throw error;
     }
   },
 
   /**
-   * Get YouTube channel comments with pageToken pagination
+   * Get YouTube channel comments with pageToken pagination for Inspector Modal
    */
   async getChannelComments(channelId, pageToken = null, maxResults = 20) {
     try {
       const params = { maxResults };
       if (pageToken) params.pageToken = pageToken;
       const response = await api.get(`/social/youtube/channel/${channelId}/comments`, { params });
-      return response.data || { comments: [], nextPageToken: null, commentsDisabled: false };
+      const data = response.data || response;
+      return data.data || data || { comments: [], nextPageToken: null, commentsDisabled: false };
     } catch (error) {
-      throw error;
+      console.warn('Could not fetch channel comments:', error.message);
+      return { comments: [], nextPageToken: null, commentsDisabled: true, message: 'Comments unavailable' };
     }
   },
 
