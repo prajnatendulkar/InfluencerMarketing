@@ -1,8 +1,10 @@
 import os
+import os
 import joblib
 import pandas as pd  # <--- MUST HAVE THIS FOR THE DATAFRAME
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
+from transformers import pipeline
 
 router = APIRouter()
 
@@ -10,9 +12,13 @@ router = APIRouter()
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.dirname(__file__)))
 
 try:
+    # Existing sentiment (RandomForest+TF-IDF) model
     sentiment_model = joblib.load(os.path.join(BASE_DIR, 'sentiment_model.joblib'))
+    # Existing engagement classification model (RandomForest)
     engagement_model = joblib.load(os.path.join(BASE_DIR, 'engagement_model.joblib'))
-    print("Models loaded successfully!")
+    # Load DistilBERT sentiment pipeline for authenticity (once)
+    distilbert_pipe = pipeline('sentiment-analysis', model='distilbert/distilbert-base-uncased-finetuned-sst-2-english')
+    print("Models loaded successfully! Including DistilBERT pipeline.")
     regressor_path = os.path.join(BASE_DIR, 'engagement_regressor.joblib')
     regressor_model = joblib.load(regressor_path)  # RandomForestRegressor for engagement rate
     print(f"Loaded engagement regressor model from {regressor_path}")
@@ -23,6 +29,7 @@ except FileNotFoundError as e:
     print(f"Warning: Model not found. Error: {e}")
     sentiment_model = None
     engagement_model = None
+    distilbert_pipe = None
 
 
 # --- 2. PYDANTIC SCHEMAS ---
@@ -73,6 +80,73 @@ async def predict_sentiment(request: SentimentRequest):
         raise HTTPException(status_code=400, detail=str(e))
 
 
+
+@router.post('/sentiment-bert', response_model=SentimentResponse)
+async def predict_sentiment_bert(request: SentimentRequest):
+    if not distilbert_pipe:
+        raise HTTPException(status_code=500, detail="DistilBERT model not loaded.")
+    try:
+        result = distilbert_pipe(request.text)[0]
+        return SentimentResponse(sentiment=result['label'], confidence=round(result['score'], 4))
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+class AuthenticityRequest(BaseModel):
+    comments: list[str]
+
+
+class AuthenticityResponse(BaseModel):
+    authenticity_score: float
+    positive_percentage: float
+    negative_percentage: float
+
+
+@router.post('/authenticity', response_model=AuthenticityResponse)
+async def predict_authenticity(request: AuthenticityRequest):
+    if not distilbert_pipe:
+        raise HTTPException(
+            status_code=500,
+            detail="DistilBERT model not loaded."
+        )
+
+    if not request.comments:
+        raise HTTPException(
+            status_code=400,
+            detail="At least one comment is required."
+        )
+
+    try:
+        results = distilbert_pipe(
+            request.comments,
+            truncation=True
+        )
+
+        positive_count = sum(
+            1 for result in results
+            if result["label"] == "POSITIVE"
+        )
+
+        negative_count = len(results) - positive_count
+        total = len(results)
+
+        positive_percentage = (positive_count / total) * 100
+        negative_percentage = (negative_count / total) * 100
+
+        # Sentiment-based authenticity score
+        authenticity_score = positive_percentage
+
+        return AuthenticityResponse(
+            authenticity_score=round(authenticity_score, 2),
+            positive_percentage=round(positive_percentage, 2),
+            negative_percentage=round(negative_percentage, 2)
+        )
+
+    except Exception as e:
+        raise HTTPException(
+            status_code=400,
+            detail=str(e)
+        )
 # --- 4. ENDPOINT 2: ENGAGEMENT (NUMBERS) ---
 @router.post('/engagement-tier', response_model=EngagementResponse)
 async def predict_engagement(request: EngagementRequest):

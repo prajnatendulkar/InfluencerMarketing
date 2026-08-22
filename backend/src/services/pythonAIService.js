@@ -13,7 +13,7 @@ export async function checkPythonAIHealth() {
 
 export async function analyzeComment(text) {
   try {
-    const response = await axios.post(`${PYTHON_API}/predict`, { text }, { timeout: 4000 });
+    const response = await axios.post(`${PYTHON_API}/sentiment`, { text }, { timeout: 4000 });
     return response.data;
   } catch (err) {
     console.error('[Python AI] Comment analysis error:', err.message);
@@ -28,7 +28,7 @@ export async function analyzeCampaign(campaign) {
       campaign?.description ||
       campaign?.text ||
       '';
-    const response = await axios.post(`${PYTHON_API}/predict`, { text }, { timeout: 4000 });
+    const response = await axios.post(`${PYTHON_API}/sentiment`, { text }, { timeout: 4000 });
     return response.data;
   } catch (err) {
     console.error('[Python AI] Campaign analysis error:', err.message);
@@ -44,5 +44,14 @@ export async function predictEngagementRate({ likes = 0, views = 0, subscribers 
   } catch (err) {
     console.error('[Python AI] Engagement rate prediction error:', err.message);
     throw new Error(`Engagement rate prediction failed: ${err.message}`);
+  }
+}
+export async function analyzeCommentsBatch(comments) {
+  try {
+    const response = await axios.post(`${PYTHON_API}/authenticity`, { comments }, { timeout: 8000 });
+    return response.data;
+  } catch (err) {
+    console.error('[Python AI] Authenticity analysis error:', err.message);
+    throw new Error(`Authenticity analysis failed: ${err.message}`);
   }
 }
