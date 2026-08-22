@@ -361,11 +361,8 @@ export const getVideosDetails = async (videoIds = []) => {
       const views = stats.viewCount !== undefined ? Number(stats.viewCount) : 0;
       const likes = stats.likeCount !== undefined ? Number(stats.likeCount) : 0;
       const comments = stats.commentCount !== undefined ? Number(stats.commentCount) : 0;
-
-      let engagementRate = 0;
-      if (views > 0) {
-        engagementRate = Number((((likes + comments) / views) * 100).toFixed(2));
-      }
+      // Engagement rate is now predicted via Python service; set to null until populated
+      const engagementRate = null;
 
       return {
         videoId: v.id,
@@ -495,54 +492,7 @@ const formatCommentItem = (item) => {
   };
 };
 
-/**
- * Calculate creator performance metrics based on real video statistics
- */
-export const calculateCreatorMetrics = (videos = [], subscriberCount = 0, totalChannelViews = 0) => {
-  if (!videos || videos.length === 0) {
-    return {
-      averageViews: 0,
-      averageLikes: 0,
-      averageComments: 0,
-      engagementRate: 0,
-    };
-  }
 
-  const validViews = videos.filter((v) => typeof v.views === 'number' && !isNaN(v.views));
-  const validLikes = videos.filter((v) => typeof v.likes === 'number' && !isNaN(v.likes));
-  const validComments = videos.filter((v) => typeof v.comments === 'number' && !isNaN(v.comments));
-
-  const averageViews = validViews.length > 0
-    ? Math.round(validViews.reduce((acc, v) => acc + v.views, 0) / validViews.length)
-    : 0;
-
-  const averageLikes = validLikes.length > 0
-    ? Math.round(validLikes.reduce((acc, v) => acc + v.likes, 0) / validLikes.length)
-    : 0;
-
-  const averageComments = validComments.length > 0
-    ? Math.round(validComments.reduce((acc, v) => acc + v.comments, 0) / validComments.length)
-    : 0;
-
-  let engagementRate = 0;
-  if (subscriberCount && subscriberCount > 0 && averageViews > 0) {
-    const viewsToSubRatio = averageViews / subscriberCount;
-    const likesToViewsRatio = averageLikes / averageViews;
-    const commentsToViewsRatio = averageComments / averageViews;
-    engagementRate = (0.4 * viewsToSubRatio + 0.4 * likesToViewsRatio + 0.2 * commentsToViewsRatio) * 100;
-  } else if (subscriberCount && subscriberCount > 0) {
-    engagementRate = ((averageLikes + averageComments) / subscriberCount) * 100;
-  } else if (averageViews > 0) {
-    engagementRate = ((averageLikes + averageComments) / averageViews) * 100;
-  }
-
-  return {
-    averageViews,
-    averageLikes,
-    averageComments,
-    engagementRate: Number(engagementRate.toFixed(1)),
-  };
-};
 
 export const youtubeService = {
   searchCreators,
@@ -555,5 +505,5 @@ export const youtubeService = {
   getVideosDetails,
   getVideoComments,
   getChannelComments,
-  calculateCreatorMetrics,
+
 };

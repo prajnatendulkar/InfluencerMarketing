@@ -1,24 +1,12 @@
 import mongoose from 'mongoose';
 import { Influencer } from '../models/Influencer.js';
 import { Campaign } from '../models/Campaign.js';
+import { predictEngagementRate } from './pythonAIService.js';
 
 // Fallback in-memory store for temporary comparison sessions
 const inMemoryComparedStore = new Map();
 
-/**
- * Unified Engagement Rate Formula across all YouTube Creators:
- * Engagement Rate (%) = ((Average Likes + Average Comments) / Average Views) * 100
- * (Documented in accordance with Requirement 5)
- */
-export const calculateEngagementRate = (avgLikes, avgComments, avgViews) => {
-  if (typeof avgViews !== 'number' || isNaN(avgViews) || avgViews <= 0) {
-    return null;
-  }
-  const likes = typeof avgLikes === 'number' && !isNaN(avgLikes) ? avgLikes : 0;
-  const comments = typeof avgComments === 'number' && !isNaN(avgComments) ? avgComments : 0;
-  const rate = ((likes + comments) / avgViews) * 100;
-  return Number(rate.toFixed(2));
-};
+
 
 /**
  * Build relative 0-100 normalization layer for comparison radar chart
@@ -39,11 +27,7 @@ export const buildNormalizedComparison = (creators = []) => {
     const likes = Number(doc.averageLikes || 0) || 0;
     const comments = Number(doc.averageComments || 0) || 0;
 
-    let engRate = calculateEngagementRate(likes, comments, views);
-    if (engRate === null && doc.engagementRate) {
-      const parsedStr = parseFloat(doc.engagementRate);
-      if (!isNaN(parsedStr)) engRate = parsedStr;
-    }
+    let engRate = typeof doc.engagementRate === 'number' ? doc.engagementRate : (doc.engagementRate ? parseFloat(doc.engagementRate) : null);
 
     if (subs > maxSubscribers) maxSubscribers = subs;
     if (views > maxAvgViews) maxAvgViews = views;
@@ -132,7 +116,13 @@ export const influencerService = {
           }
         }
         const items = await Influencer.find(filter);
-        return items || [];
+        // Sort creators by numeric engagementRate descending (fallback 0)
+        const sorted = items.sort((a, b) => {
+          const ra = typeof a.engagementRate === 'number' ? a.engagementRate : 0;
+          const rb = typeof b.engagementRate === 'number' ? b.engagementRate : 0;
+          return rb - ra;
+        });
+        return sorted || [];
       } catch (e) {}
     }
     return Array.from(inMemoryComparedStore.values());
@@ -206,12 +196,15 @@ export const influencerService = {
       throw new Error('Creator channelId or platformId is required to persist for campaign');
     }
 
-    let calculatedEngRate = calculateEngagementRate(
-      creatorData.averageLikes,
-      creatorData.averageComments,
-      creatorData.averageViews
-    );
-    let engRateStr = calculatedEngRate !== null ? `${calculatedEngRate}%` : (creatorData.engagementRate || 'N/A');
+    let predictedRate = await predictEngagementRate({
+      likes: creatorData.averageLikes || 0,
+      views: creatorData.averageViews || 0,
+      subscribers: creatorData.subscribers || 0,
+      comments: creatorData.averageComments || 0,
+    });
+    const numericRate = typeof predictedRate?.engagement_rate === 'number' ? predictedRate.engagement_rate : null;
+    const engRateStr = numericRate !== null ? `${numericRate}%` : (creatorData.engagementRate || 'N/A');
+    const engagementRateNumber = numericRate !== null ? numericRate : null;
 
     if (mongoose.connection.readyState === 1) {
       try {
@@ -226,7 +219,9 @@ export const influencerService = {
           if (creatorData.averageViews) existing.averageViews = creatorData.averageViews;
           if (creatorData.averageLikes) existing.averageLikes = creatorData.averageLikes;
           if (creatorData.averageComments) existing.averageComments = creatorData.averageComments;
-          existing.engagementRate = engRateStr;
+          existing.engagementRate = engagementRateNumber !== null ? engagementRateNumber : existing.engagementRate;
+        // Also keep string format for legacy compatibility
+        existing.engagementRateFormatted = engRateStr;
           existing.lastUpdated = new Date();
           await existing.save();
           return existing;
@@ -245,7 +240,9 @@ export const influencerService = {
           subscribers: creatorData.subscribers || 0,
           followers: creatorData.subscribers ? creatorData.subscribers.toString() : '0',
           followersCount: creatorData.subscribers || 0,
-          engagementRate: engRateStr,
+          engagementRate: engagementRateNumber !== null ? engagementRateNumber : undefined,
+        // legacy string field for UI compatibility
+        engagementRateFormatted: engRateStr,
           totalViews: creatorData.totalViews || 0,
           videoCount: creatorData.videoCount || 0,
           averageViews: creatorData.averageViews || 0,

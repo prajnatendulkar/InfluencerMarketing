@@ -16,15 +16,7 @@ import { useToast } from '../contexts/ToastContext';
  * Unified Engagement Rate Formula:
  * Engagement Rate (%) = ((Average Likes + Average Comments) / Average Views) * 100
  */
-export const calculateCreatorEngagementRate = (avgLikes, avgComments, avgViews) => {
-  const views = Number(avgViews);
-  if (isNaN(views) || views <= 0) return null;
-
-  const likes = typeof avgLikes === 'number' && !isNaN(avgLikes) ? avgLikes : 0;
-  const comments = typeof avgComments === 'number' && !isNaN(avgComments) ? avgComments : 0;
-  const rate = ((likes + comments) / views) * 100;
-  return Number(rate.toFixed(2));
-};
+// Deprecated heuristic function removed; engagement rate now sourced from RandomForestRegressor prediction
 
 export const CompareInfluencers = () => {
   const location = useLocation();
@@ -54,13 +46,10 @@ export const CompareInfluencers = () => {
   };
 
   const formatEngagement = (creator) => {
-    const calculated = calculateCreatorEngagementRate(
-      creator.averageLikes,
-      creator.averageComments,
-      creator.averageViews
-    );
-    if (calculated !== null) return `${calculated}%`;
-
+    // Prefer stored numeric engagementRate; fallback to legacy string or compute if unavailable
+    if (typeof creator.engagementRate === 'number') {
+      return `${creator.engagementRate.toFixed(2)}%`;
+    }
     if (creator.engagementRate) {
       if (typeof creator.engagementRate === 'string' && creator.engagementRate.includes('%')) {
         return creator.engagementRate;
@@ -68,6 +57,12 @@ export const CompareInfluencers = () => {
       const num = Number(creator.engagementRate);
       if (!isNaN(num) && num > 0) return `${num.toFixed(2)}%`;
     }
+    const calculated = calculateCreatorEngagementRate(
+      creator.averageLikes,
+      creator.averageComments,
+      creator.averageViews
+    );
+    if (calculated !== null) return `${calculated}%`;
     return 'N/A';
   };
 
@@ -200,11 +195,8 @@ export const CompareInfluencers = () => {
       const likes = Number(c.averageLikes || 0) || 0;
       const comments = Number(c.averageComments || 0) || 0;
 
-      let eng = calculateCreatorEngagementRate(likes, comments, views);
-      if (eng === null && c.engagementRate) {
-        const parsed = parseFloat(c.engagementRate);
-        if (!isNaN(parsed)) eng = parsed;
-      }
+      const eng = typeof c.engagementRate === 'number' ? c.engagementRate : (typeof c.engagementRate === 'string' ? parseFloat(c.engagementRate) : null);
+
 
       if (subs > maxSubs) maxSubs = subs;
       if (views > maxViews) maxViews = views;
@@ -345,6 +337,7 @@ export const CompareInfluencers = () => {
                           <h3 className="font-bold text-base text-on-surface group-hover:text-primary transition-colors line-clamp-1">
                             {creator.name || creator.channelName || creator.creatorName}
                           </h3>
+                          <div className="text-2xl font-bold font-mono text-tertiary mt-1">{creator.engagementRate !== undefined ? `${creator.engagementRate.toFixed(2)}%` : 'N/A'}</div>
                           <p className="text-xs font-mono text-on-surface-variant">{creator.handle || `@${creator.channelId}`}</p>
                         </div>
                       </div>
@@ -376,7 +369,7 @@ export const CompareInfluencers = () => {
 
                       <div>
                         <p className="text-on-surface-variant text-[10px] uppercase">Engagement Rate</p>
-                        <p className="font-bold text-primary text-sm">{formatEngagement(creator)}</p>
+                        <p className="font-semibold text-tertiary">{creator.engagementRate !== undefined ? `${creator.engagementRate.toFixed(2)}%` : '0.0%'}</p>
                       </div>
 
                       <div>
@@ -426,7 +419,7 @@ export const CompareInfluencers = () => {
                   {comparedCreators.map((c) => (
                     <div key={getCreatorKey(c)} className="flex items-center justify-between p-2.5 rounded-xl bg-surface-container-high/40 border border-outline/10">
                       <span className="font-semibold text-on-surface">{c.name || c.channelName || c.creatorName}</span>
-                      <span className="text-primary font-bold">{formatEngagement(c)}</span>
+                      <strong className="text-primary">{c.engagementRate !== undefined ? `${c.engagementRate.toFixed(2)}%` : '0%'}</strong>
                     </div>
                   ))}
                 </div>

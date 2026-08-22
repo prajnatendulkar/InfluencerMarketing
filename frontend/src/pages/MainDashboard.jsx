@@ -231,7 +231,7 @@ export const MainDashboard = () => {
                   </div>
                   <div>
                     <span className="text-[10px] text-on-surface-variant uppercase">Engagement</span>
-                    <p className="font-semibold text-tertiary">{creator.engagementRate || '0.0%'}</p>
+                    <p className="font-semibold text-tertiary">{typeof creator.engagementRate === 'number' ? `${creator.engagementRate.toFixed(2)}%` : (creator.engagementRate || '0.0%')}</p>
                   </div>
                 </div>
 

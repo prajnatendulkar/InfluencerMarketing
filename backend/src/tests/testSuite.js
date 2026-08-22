@@ -1,5 +1,5 @@
 import dotenv from 'dotenv';
-import { youtubeService, calculateCreatorMetrics } from '../services/youtubeService.js';
+import { youtubeService } from '../services/youtubeService.js';
 import { categoryMatcherService } from '../services/categoryMatcherService.js';
 import { Influencer } from '../models/Influencer.js';
 
@@ -123,44 +123,7 @@ async function runVerificationTestSuite() {
     results.test7 = `FAIL: ${e.message}`;
   }
 
-  // 8. Metric Calculation: Average views, likes, comments
-  try {
-    const sampleVideos = [
-      { views: 10000, likes: 500, comments: 50 },
-      { views: 20000, likes: 1500, comments: 150 },
-      { views: 30000, likes: 1000, comments: 100 },
-    ];
-    const metrics = calculateCreatorMetrics(sampleVideos, 100000, 60000);
-    if (
-      metrics.averageViews === 20000 &&
-      metrics.averageLikes === 1000 &&
-      metrics.averageComments === 100
-    ) {
-      console.log('[Test 8] Calculated average views, likes, comments: PASS');
-      results.test8 = 'PASS';
-    } else {
-      results.test8 = `FAIL: Unexpected metrics output ${JSON.stringify(metrics)}`;
-    }
-  } catch (e) {
-    results.test8 = `FAIL: ${e.message}`;
-  }
-
-  // 9. Weighted Engagement Rate calculation formula test
-  try {
-    // Weighted Formula: E = 0.4*(Views/Subscribers) + 0.4*(Likes/Views) + 0.2*(Comments/Views)
-    // (0.4*(20000/100000) + 0.4*(1000/20000) + 0.2*(100/20000)) * 100 = (0.08 + 0.02 + 0.001) * 100 = 10.1%
-    const sampleVideos = [{ views: 20000, likes: 1000, comments: 100 }];
-    const metrics = calculateCreatorMetrics(sampleVideos, 100000, 20000);
-    if (metrics.engagementRate === 10.1) {
-      console.log(`[Test 9] Calculated Weighted Engagement Rate (${metrics.engagementRate}%): PASS`);
-      results.test9 = 'PASS';
-    } else {
-      results.test9 = `FAIL: Expected 10.1%, got ${metrics.engagementRate}%`;
-    }
-  } catch (e) {
-    results.test9 = `FAIL: ${e.message}`;
-  }
-
+  
   // 10. Product Domains: Food, Fitness, Cosmetics
   try {
     const foodMatch = categoryMatcherService.matchCategory({ title: 'Gordon Ramsay Cooking Recipes', description: 'Delicious kitchen dishes' }, 'Food');

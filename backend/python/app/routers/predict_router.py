@@ -13,6 +13,12 @@ try:
     sentiment_model = joblib.load(os.path.join(BASE_DIR, 'sentiment_model.joblib'))
     engagement_model = joblib.load(os.path.join(BASE_DIR, 'engagement_model.joblib'))
     print("Models loaded successfully!")
+    regressor_path = os.path.join(BASE_DIR, 'engagement_regressor.joblib')
+    regressor_model = joblib.load(regressor_path)  # RandomForestRegressor for engagement rate
+    print(f"Loaded engagement regressor model from {regressor_path}")
+    print(f"Model class: {regressor_model.__class__.__name__}")
+    print(f"feature_names_in_: {getattr(regressor_model, 'feature_names_in_', None)}")
+    print(f"n_features_in_: {getattr(regressor_model, 'n_features_in_', None)}")
 except FileNotFoundError as e:
     print(f"Warning: Model not found. Error: {e}")
     sentiment_model = None
@@ -36,6 +42,15 @@ class EngagementRequest(BaseModel):
 class EngagementResponse(BaseModel):
     tier: str
     confidence: float
+
+class EngagementRateRequest(BaseModel):
+    likes: float = 0
+    views: float = 0
+    subscribers: float = 0
+    comments: float = 0
+
+class EngagementRateResponse(BaseModel):
+    engagement_rate: float
 
 
 # --- 3. ENDPOINT 1: SENTIMENT (TEXT) ---
@@ -83,5 +98,24 @@ async def predict_engagement(request: EngagementRequest):
         confidence = round(float(max(probabilities)), 4)
 
         return EngagementResponse(tier=tier_label, confidence=confidence)
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+# --- 5. ENDPOINT 3: ENGAGEMENT RATE REGRESSION ---
+@router.post('/engagement-rate', response_model=EngagementRateResponse)
+async def predict_engagement_rate(request: EngagementRateRequest):
+    if not regressor_model:
+        raise HTTPException(status_code=500, detail="Engagement rate regression model not loaded.")
+    try:
+        # Construct DataFrame with exact feature names and order
+        features_df = pd.DataFrame([{
+            "subscriber_count": request.subscribers,
+            "views": request.views,
+            "likes": request.likes,
+            "comments": request.comments
+        }])
+        prediction = regressor_model.predict(features_df)[0]
+        engagement_rate = round(float(prediction), 2)
+        return EngagementRateResponse(engagement_rate=engagement_rate)
     except Exception as e:
         raise HTTPException(status_code=400, detail=str(e))

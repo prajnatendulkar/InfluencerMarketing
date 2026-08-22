@@ -385,11 +385,18 @@ export const InfluencerRecommendations = () => {
 
       {hasSearched && !loading && youtubeCreators.length > 0 && (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {youtubeCreators.map((creator) => {
-            const isSelected = selectedIds.includes(creator.id || creator.channelId);
-            const confidencePct = Math.round((creator.categoryConfidence || creator.nicheConfidence || 0.88) * 100);
+          {(() => {
+            const sorted = [...youtubeCreators].sort((a, b) => {
+              const confidenceA = Math.round((a.categoryConfidence || a.nicheConfidence || 0.88) * 100);
+              const confidenceB = Math.round((b.categoryConfidence || b.nicheConfidence || 0.88) * 100);
+              return confidenceB - confidenceA;
+            });
+            console.log('Rendering youtubeCreators sorted by Match percentage:', sorted.map(c => Math.round((c.categoryConfidence || c.nicheConfidence || 0.88) * 100)));
+            return sorted.map((creator) => {
+              const isSelected = selectedIds.includes(creator.id || creator.channelId);
+              const confidencePct = Math.round((creator.categoryConfidence || creator.nicheConfidence || 0.88) * 100);
 
-            return (
+              return (
               <div key={creator.id || creator.channelId} className={`group relative rounded-3xl bg-surface-container/70 border p-6 flex flex-col justify-between shadow-glass backdrop-blur-xl ${isSelected ? 'border-primary ring-1 ring-primary/40' : 'border-outline/20'}`}>
                 <div>
                   <div className="flex items-start justify-between gap-3 mb-4">
@@ -410,7 +417,7 @@ export const InfluencerRecommendations = () => {
                     </div>
                     <div>
                       <p className="text-on-surface-variant text-[10px] uppercase">Engagement Rate</p>
-                      <p className="font-bold text-primary text-sm">{creator.engagementRate || 0}%</p>
+                      <p className="font-bold text-primary text-sm">{typeof creator.engagementRate === 'number' ? `${creator.engagementRate.toFixed(2)}%` : (creator.engagementRate || '0.0%')}</p>
                     </div>
                   </div>
 
@@ -442,7 +449,7 @@ export const InfluencerRecommendations = () => {
                 </div>
               </div>
             );
-          })}
+          })})()}
         </div>
       )}
       {/* Inspector Modal */}

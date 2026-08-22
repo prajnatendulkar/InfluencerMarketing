@@ -36,3 +36,13 @@ export async function analyzeCampaign(campaign) {
   }
 }
 
+export async function predictEngagementRate({ likes = 0, views = 0, subscribers = 0, comments = 0 } = {}) {
+  try {
+    const payload = { likes, views, subscribers, comments };
+    const response = await axios.post(`${PYTHON_API}/engagement-rate`, payload, { timeout: 10000 });
+    return response.data;
+  } catch (err) {
+    console.error('[Python AI] Engagement rate prediction error:', err.message);
+    throw new Error(`Engagement rate prediction failed: ${err.message}`);
+  }
+}

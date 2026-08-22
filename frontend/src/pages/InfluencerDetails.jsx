@@ -98,7 +98,9 @@ export const InfluencerDetails = () => {
         </Card>
         <Card className="text-center">
           <span className="text-[10px] font-mono uppercase text-on-surface-variant">Engagement Rate</span>
-          <div className="text-2xl font-bold font-mono text-tertiary mt-1">{creator.engagementRate || 'N/A'}</div>
+          <div className="text-2xl font-bold font-mono text-tertiary mt-1">
+            {typeof creator.engagementRate === 'number' ? `${creator.engagementRate.toFixed(2)}%` : (creator.engagementRate || 'N/A')}
+          </div>
         </Card>
         <Card className="text-center">
           <span className="text-[10px] font-mono uppercase text-on-surface-variant">Est. CPE</span>

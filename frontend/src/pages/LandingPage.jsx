@@ -139,7 +139,7 @@ export const LandingPage = () => {
                     </div>
                     <div>
                       <span className="text-[10px] font-mono text-on-surface-variant uppercase">Engagement</span>
-                      <p className="font-bold font-mono text-tertiary">{inf.engagementRate}</p>
+                      <p className="font-bold font-mono text-tertiary">{typeof inf.engagementRate === 'number' ? `${inf.engagementRate.toFixed(2)}%` : (inf.engagementRate || 'N/A')}</p>
                     </div>
                   </div>
                 </div>

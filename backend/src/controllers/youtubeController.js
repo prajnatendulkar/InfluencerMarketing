@@ -281,21 +281,11 @@ export const getRecommendationsController = async (req, res, next) => {
       });
     }
 
-    // --- SORT CREATORS: AI Tier First, then Niche Confidence ---
-    const tierRanking = { "HIGHLY ENGAGED": 3, "AVERAGE": 2, "POOR": 1 };
-
+    // --- SORT CREATORS: Final Match Percentage Descending ---
     creators.sort((a, b) => {
-      const tierA = tierRanking[a.aiEngagementTier] || 2;
-      const tierB = tierRanking[b.aiEngagementTier] || 2;
-
-      if (tierA !== tierB) {
-        return tierB - tierA; // Higher AI tier comes first
-      }
-
-      // Fallback to niche confidence if tiers are equal
-      const aScore = a.nicheConfidence !== undefined ? a.nicheConfidence : (a.categoryConfidence !== undefined ? a.categoryConfidence : 0);
-      const bScore = b.nicheConfidence !== undefined ? b.nicheConfidence : (b.categoryConfidence !== undefined ? b.categoryConfidence : 0);
-      return bScore - aScore;
+      const scoreA = Math.round((a.categoryConfidence || a.nicheConfidence || 0.88) * 100);
+      const scoreB = Math.round((b.categoryConfidence || b.nicheConfidence || 0.88) * 100);
+      return scoreB - scoreA;
     });
 
     res.status(200).json(

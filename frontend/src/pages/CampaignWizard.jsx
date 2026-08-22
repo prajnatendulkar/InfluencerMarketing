@@ -541,13 +541,20 @@ export const CampaignWizard = () => {
                 </p>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  {discoveredCreators.map((creator) => {
-                    const id = creator.channelId || creator._id || creator.id;
-                    const isSelected = selectedCreatorIds.includes(id);
-                    const confidencePct = Math.round((creator.categoryConfidence || creator.nicheConfidence || 0.88) * 100);
-                    const creatorRegion = creator.creatorLocation || countryToRegion(creator.country);
+                  {(() => {
+                    const sorted = [...discoveredCreators].sort((a, b) => {
+                      const confidenceA = Math.round((a.categoryConfidence || a.nicheConfidence || 0.88) * 100);
+                      const confidenceB = Math.round((b.categoryConfidence || b.nicheConfidence || 0.88) * 100);
+                      return confidenceB - confidenceA;
+                    });
+                    console.log('Rendering discoveredCreators sorted by Match percentage in CampaignWizard:', sorted.map(c => Math.round((c.categoryConfidence || c.nicheConfidence || 0.88) * 100)));
+                    return sorted.map((creator) => {
+                      const id = creator.channelId || creator._id || creator.id;
+                      const isSelected = selectedCreatorIds.includes(id);
+                      const confidencePct = Math.round((creator.categoryConfidence || creator.nicheConfidence || 0.88) * 100);
+                      const creatorRegion = creator.creatorLocation || countryToRegion(creator.country);
 
-                    return (
+                      return (
                       <div
                         key={id}
                         onClick={() => toggleCreatorSelectionForCampaign(id)}
@@ -623,7 +630,7 @@ export const CampaignWizard = () => {
                         </Button>
                       </div>
                     );
-                  })}
+                  })})()}
                 </div>
               </div>
             )}

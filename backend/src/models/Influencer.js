@@ -10,7 +10,7 @@ const influencerSchema = new mongoose.Schema(
     niche: { type: String, required: true, default: 'General' },
     followers: { type: String, default: '0' },
     followersCount: { type: Number, default: 0 },
-    engagementRate: { type: String, default: '0%' },
+    engagementRate: { type: Number, default: 0 },
     matchScore: { type: Number, default: 90 },
     location: { type: String, default: 'Global' },
     verified: { type: Boolean, default: true },
