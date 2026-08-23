@@ -72,7 +72,12 @@ export const InfluencerDetails = () => {
               <p className="text-sm font-mono text-on-surface-variant">{creator.handle} • {creator.niche}</p>
               <div className="flex items-center gap-4 text-xs font-mono text-on-surface-variant pt-1">
                 <span className="flex items-center gap-1"><MapPin className="w-3.5 h-3.5 text-secondary" /> {creator.location || 'Global'}</span>
-                <span className="flex items-center gap-1"><ShieldCheck className="w-3.5 h-3.5 text-tertiary" /> {creator.authenticityScore || '98.5%'} Authenticity</span>
+                <span className="flex items-center gap-1">
+                  <ShieldCheck className="w-3.5 h-3.5 text-tertiary" />
+                  {typeof creator.authenticityScore === 'number'
+                    ? `${creator.authenticityScore.toFixed(1)}%`
+                    : (creator.authenticityScore || 'N/A')} Authenticity
+                </span>
               </div>
             </div>
           </div>
@@ -108,7 +113,11 @@ export const InfluencerDetails = () => {
         </Card>
         <Card className="text-center">
           <span className="text-[10px] font-mono uppercase text-on-surface-variant">Authenticity Index</span>
-          <div className="text-2xl font-bold font-mono text-primary mt-1">{creator.authenticityScore || '98.5%'}</div>
+          <div className="text-2xl font-bold font-mono text-primary mt-1">
+            {typeof creator.authenticityScore === 'number'
+              ? `${creator.authenticityScore.toFixed(1)}%`
+              : (creator.authenticityScore || 'N/A')}
+          </div>
         </Card>
       </div>
 

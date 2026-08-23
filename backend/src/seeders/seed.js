@@ -41,7 +41,7 @@ const seedData = async () => {
         location: 'San Francisco, CA',
         verified: true,
         estimatedCpe: '$0.12',
-        authenticityScore: '99.2%',
+        authenticityScore: 99.2,
       },
       {
         name: 'Marcus Chen',
@@ -51,12 +51,12 @@ const seedData = async () => {
         niche: 'AI & Engineering',
         followers: '1.2M',
         followersCount: 1200000,
-        engagementRate: '6.2%',
+        engagementRate: 6.2,
         matchScore: 95,
         location: 'Austin, TX',
         verified: true,
         estimatedCpe: '$0.08',
-        authenticityScore: '97.8%',
+        authenticityScore: 97.8,
       },
     ]);
 

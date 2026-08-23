@@ -224,7 +224,7 @@ export const MainDashboard = () => {
                   <MatchScorePill score={creator.matchScore || 90} size="sm" />
                 </div>
 
-                <div className="grid grid-cols-2 gap-2 text-xs font-mono py-2 border-y border-outline/10 my-2">
+                <div className="grid grid-cols-3 gap-2 text-xs font-mono py-2 border-y border-outline/10 my-2">
                   <div>
                     <span className="text-[10px] text-on-surface-variant uppercase">Subscribers</span>
                     <p className="font-semibold text-on-surface">{(creator.subscribers || 0).toLocaleString()}</p>
@@ -232,6 +232,14 @@ export const MainDashboard = () => {
                   <div>
                     <span className="text-[10px] text-on-surface-variant uppercase">Engagement</span>
                     <p className="font-semibold text-tertiary">{typeof creator.engagementRate === 'number' ? `${creator.engagementRate.toFixed(2)}%` : (creator.engagementRate || '0.0%')}</p>
+                  </div>
+                  <div>
+                    <span className="text-[10px] text-on-surface-variant uppercase">Authenticity</span>
+                    <p className="font-semibold text-primary">
+                      {typeof creator.authenticityScore === 'number'
+                        ? `${creator.authenticityScore.toFixed(1)}%`
+                        : (creator.authenticityScore || 'N/A')}
+                    </p>
                   </div>
                 </div>
 

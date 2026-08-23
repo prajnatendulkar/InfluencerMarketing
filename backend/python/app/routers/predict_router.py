@@ -1,7 +1,12 @@
 import os
-import os
+import sys
+
+user_site = os.path.expanduser(r'~\AppData\Roaming\Python\Python314\site-packages')
+if os.path.exists(user_site) and user_site not in sys.path:
+    sys.path.insert(0, user_site)
+
 import joblib
-import pandas as pd  # <--- MUST HAVE THIS FOR THE DATAFRAME
+import pandas as pd
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 from transformers import pipeline
@@ -11,25 +16,35 @@ router = APIRouter()
 # --- 1. LOAD MODELS ON STARTUP ---
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.dirname(__file__)))
 
+sentiment_model = None
+engagement_model = None
+distilbert_pipe = None
+regressor_model = None
+
 try:
-    # Existing sentiment (RandomForest+TF-IDF) model
     sentiment_model = joblib.load(os.path.join(BASE_DIR, 'sentiment_model.joblib'))
-    # Existing engagement classification model (RandomForest)
+    print("[OK] Loaded sentiment_model.joblib")
+except Exception as e:
+    print(f"Warning: sentiment_model.joblib not loaded. Error: {e}")
+
+try:
     engagement_model = joblib.load(os.path.join(BASE_DIR, 'engagement_model.joblib'))
-    # Load DistilBERT sentiment pipeline for authenticity (once)
+    print("[OK] Loaded engagement_model.joblib")
+except Exception as e:
+    print(f"Warning: engagement_model.joblib not loaded. Error: {e}")
+
+try:
     distilbert_pipe = pipeline('sentiment-analysis', model='distilbert/distilbert-base-uncased-finetuned-sst-2-english')
-    print("Models loaded successfully! Including DistilBERT pipeline.")
+    print("[OK] Loaded DistilBERT sentiment pipeline")
+except Exception as e:
+    print(f"Warning: DistilBERT pipeline not loaded. Error: {e}")
+
+try:
     regressor_path = os.path.join(BASE_DIR, 'engagement_regressor.joblib')
-    regressor_model = joblib.load(regressor_path)  # RandomForestRegressor for engagement rate
-    print(f"Loaded engagement regressor model from {regressor_path}")
-    print(f"Model class: {regressor_model.__class__.__name__}")
-    print(f"feature_names_in_: {getattr(regressor_model, 'feature_names_in_', None)}")
-    print(f"n_features_in_: {getattr(regressor_model, 'n_features_in_', None)}")
-except FileNotFoundError as e:
-    print(f"Warning: Model not found. Error: {e}")
-    sentiment_model = None
-    engagement_model = None
-    distilbert_pipe = None
+    regressor_model = joblib.load(regressor_path)
+    print(f"[OK] Loaded engagement regressor model from {regressor_path}")
+except Exception as e:
+    print(f"Warning: engagement_regressor.joblib not loaded. Error: {e}")
 
 
 # --- 2. PYDANTIC SCHEMAS ---
@@ -110,15 +125,16 @@ async def predict_authenticity(request: AuthenticityRequest):
             detail="DistilBERT model not loaded."
         )
 
-    if not request.comments:
+    valid_comments = [c.strip() for c in request.comments if isinstance(c, str) and c.strip()]
+    if not valid_comments:
         raise HTTPException(
             status_code=400,
-            detail="At least one comment is required."
+            detail="At least one valid non-empty comment is required."
         )
 
     try:
         results = distilbert_pipe(
-            request.comments,
+            valid_comments,
             truncation=True
         )
 
@@ -133,7 +149,7 @@ async def predict_authenticity(request: AuthenticityRequest):
         positive_percentage = (positive_count / total) * 100
         negative_percentage = (negative_count / total) * 100
 
-        # Sentiment-based authenticity score
+        # Sentiment-based authenticity score: Positive sentiment % from DistilBERT
         authenticity_score = positive_percentage
 
         return AuthenticityResponse(

@@ -46,7 +46,7 @@ export const CompareInfluencers = () => {
   };
 
   const formatEngagement = (creator) => {
-    // Prefer stored numeric engagementRate; fallback to legacy string or compute if unavailable
+    // Prefer stored numeric engagementRate; fallback to legacy string if unavailable
     if (typeof creator.engagementRate === 'number') {
       return `${creator.engagementRate.toFixed(2)}%`;
     }
@@ -57,12 +57,6 @@ export const CompareInfluencers = () => {
       const num = Number(creator.engagementRate);
       if (!isNaN(num) && num > 0) return `${num.toFixed(2)}%`;
     }
-    const calculated = calculateCreatorEngagementRate(
-      creator.averageLikes,
-      creator.averageComments,
-      creator.averageViews
-    );
-    if (calculated !== null) return `${calculated}%`;
     return 'N/A';
   };
 
@@ -378,8 +372,12 @@ export const CompareInfluencers = () => {
                       </div>
 
                       <div>
-                        <p className="text-on-surface-variant text-[10px] uppercase">Avg Likes</p>
-                        <p className="font-bold text-on-surface text-sm">{formatMetric(creator.averageLikes)}</p>
+                        <p className="text-on-surface-variant text-[10px] uppercase">Authenticity</p>
+                        <p className="font-bold text-primary text-sm">
+                          {typeof creator.authenticityScore === 'number'
+                            ? `${creator.authenticityScore.toFixed(1)}%`
+                            : (creator.authenticityScore || 'N/A')}
+                        </p>
                       </div>
                     </div>
                   </div>

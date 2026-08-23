@@ -410,14 +410,22 @@ export const InfluencerRecommendations = () => {
                     <MatchScorePill score={confidencePct} />
                   </div>
 
-                  <div className="grid grid-cols-2 gap-3 p-3 rounded-2xl bg-surface-container-high/40 border border-outline/10 text-xs font-mono mb-4">
+                  <div className="grid grid-cols-3 gap-2 p-3 rounded-2xl bg-surface-container-high/40 border border-outline/10 text-xs font-mono mb-4">
                     <div>
                       <p className="text-on-surface-variant text-[10px] uppercase">Subscribers</p>
                       <p className="font-bold text-on-surface text-sm">{formatNumber(creator.subscribers)}</p>
                     </div>
                     <div>
                       <p className="text-on-surface-variant text-[10px] uppercase">Engagement Rate</p>
-                      <p className="font-bold text-primary text-sm">{typeof creator.engagementRate === 'number' ? `${creator.engagementRate.toFixed(2)}%` : (creator.engagementRate || '0.0%')}</p>
+                      <p className="font-bold text-tertiary text-sm">{typeof creator.engagementRate === 'number' ? `${creator.engagementRate.toFixed(2)}%` : (creator.engagementRate || '0.0%')}</p>
+                    </div>
+                    <div>
+                      <p className="text-on-surface-variant text-[10px] uppercase">Authenticity</p>
+                      <p className="font-bold text-primary text-sm">
+                        {typeof creator.authenticityScore === 'number'
+                          ? `${creator.authenticityScore.toFixed(1)}%`
+                          : (creator.authenticityScore || 'N/A')}
+                      </p>
                     </div>
                   </div>
 
@@ -460,13 +468,26 @@ export const InfluencerRecommendations = () => {
         className="max-w-3xl"
       >
         <div className="space-y-4">
-          <p className="font-bold">
-            AI Engagement Tier: {selectedYtCreator?.aiEngagementTier || 'N/A'}
-          </p>
-          <p className="font-bold">
-            Confidence: {selectedYtCreator?.aiConfidence ? `${Math.round(selectedYtCreator.aiConfidence * 100)}%` : 'N/A'}
-          </p>
-          {/* Additional inspector content such as videos and comments can be added here */}
+          <div className="grid grid-cols-3 gap-4 text-center font-mono">
+            <div className="p-3 bg-surface-container-high/40 rounded-xl">
+              <p className="text-xs text-on-surface-variant uppercase font-semibold">AI Engagement Tier</p>
+              <p className="text-base font-bold text-on-surface mt-1">{selectedYtCreator?.aiEngagementTier || 'N/A'}</p>
+            </div>
+            <div className="p-3 bg-surface-container-high/40 rounded-xl">
+              <p className="text-xs text-on-surface-variant uppercase font-semibold">Tier Confidence</p>
+              <p className="text-base font-bold text-primary mt-1">
+                {selectedYtCreator?.aiConfidence ? `${Math.round(selectedYtCreator.aiConfidence * 100)}%` : 'N/A'}
+              </p>
+            </div>
+            <div className="p-3 bg-surface-container-high/40 rounded-xl">
+              <p className="text-xs text-on-surface-variant uppercase font-semibold">Authenticity Score</p>
+              <p className="text-base font-bold text-tertiary mt-1">
+                {typeof selectedYtCreator?.authenticityScore === 'number'
+                  ? `${selectedYtCreator.authenticityScore.toFixed(1)}%`
+                  : (selectedYtCreator?.authenticityScore || 'N/A')}
+              </p>
+            </div>
+          </div>
         </div>
       </Modal>
     </div>
