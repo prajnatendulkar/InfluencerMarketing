@@ -46,7 +46,7 @@ export const CompareInfluencers = () => {
   };
 
   const formatEngagement = (creator) => {
-    // Prefer stored numeric engagementRate; fallback to legacy string or compute if unavailable
+    // Use stored numeric engagementRate; fallback to string if present
     if (typeof creator.engagementRate === 'number') {
       return `${creator.engagementRate.toFixed(2)}%`;
     }
@@ -57,12 +57,7 @@ export const CompareInfluencers = () => {
       const num = Number(creator.engagementRate);
       if (!isNaN(num) && num > 0) return `${num.toFixed(2)}%`;
     }
-    const calculated = calculateCreatorEngagementRate(
-      creator.averageLikes,
-      creator.averageComments,
-      creator.averageViews
-    );
-    if (calculated !== null) return `${calculated}%`;
+    // No valid engagementRate available
     return 'N/A';
   };
 

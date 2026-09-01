@@ -384,74 +384,96 @@ export const InfluencerRecommendations = () => {
       </form>
 
       {hasSearched && !loading && youtubeCreators.length > 0 && (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        <>
           {(() => {
-            const sorted = [...youtubeCreators].sort((a, b) => {
-              const confidenceA = Math.round((a.categoryConfidence || a.nicheConfidence || 0.88) * 100);
-              const confidenceB = Math.round((b.categoryConfidence || b.nicheConfidence || 0.88) * 100);
-              return confidenceB - confidenceA;
+            const groups = { Nano: [], Micro: [], Macro: [] };
+            youtubeCreators.forEach((creator) => {
+              const type = creator.influencerType || (creator.subscribers < 10000 ? 'Nano' : creator.subscribers < 100000 ? 'Micro' : 'Macro');
+              groups[type] = groups[type] || [];
+              groups[type].push(creator);
             });
-            console.log('Rendering youtubeCreators sorted by Match percentage:', sorted.map(c => Math.round((c.categoryConfidence || c.nicheConfidence || 0.88) * 100)));
-            return sorted.map((creator) => {
-              const isSelected = selectedIds.includes(creator.id || creator.channelId);
-              const confidencePct = Math.round((creator.categoryConfidence || creator.nicheConfidence || 0.88) * 100);
 
+            const renderGroup = (type, creators) => {
+              if (!creators || creators.length === 0) return null;
+              const sorted = [...creators].sort((a, b) => {
+                const aScore = Math.round((a.categoryConfidence || a.nicheConfidence || 0.88) * 100);
+                const bScore = Math.round((b.categoryConfidence || b.nicheConfidence || 0.88) * 100);
+                return bScore - aScore;
+              });
               return (
-              <div key={creator.id || creator.channelId} className={`group relative rounded-3xl bg-surface-container/70 border p-6 flex flex-col justify-between shadow-glass backdrop-blur-xl ${isSelected ? 'border-primary ring-1 ring-primary/40' : 'border-outline/20'}`}>
-                <div>
-                  <div className="flex items-start justify-between gap-3 mb-4">
-                    <div className="flex items-center gap-3">
-                      <Avatar src={creator.thumbnail} name={creator.channelName} size="lg" verified />
-                      <div>
-                        <h3 className="font-bold text-base text-on-surface line-clamp-1">{creator.channelName}</h3>
-                        <p className="text-xs font-mono text-on-surface-variant">{creator.username || creator.handle}</p>
-                      </div>
-                    </div>
-                    <MatchScorePill score={confidencePct} />
-                  </div>
+                <div key={type} className="mb-8">
+                  <h2 className="text-2xl font-bold mb-4 text-on-surface">{type} Influencers</h2>
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                    {sorted.map((creator) => {
+                      const isSelected = selectedIds.includes(creator.id || creator.channelId);
+                      const confidencePct = Math.round((creator.categoryConfidence || creator.nicheConfidence || 0.88) * 100);
+                      return (
+                        <div key={creator.id || creator.channelId} className={`group relative rounded-3xl bg-surface-container/70 border p-6 flex flex-col justify-between shadow-glass backdrop-blur-xl ${isSelected ? 'border-primary ring-1 ring-primary/40' : 'border-outline/20'}`}>
+                          <div>
+                            <div className="flex items-start justify-between gap-3 mb-4">
+                              <div className="flex items-center gap-3">
+                                <Avatar src={creator.thumbnail} name={creator.channelName} size="lg" verified />
+                                <div>
+                                  <h3 className="font-bold text-base text-on-surface line-clamp-1">{creator.channelName}</h3>
+                                  <p className="text-xs font-mono text-on-surface-variant">{creator.username || creator.handle}</p>
+                                </div>
+                              </div>
+                              <MatchScorePill score={confidencePct} />
+                            </div>
 
-                  <div className="grid grid-cols-2 gap-3 p-3 rounded-2xl bg-surface-container-high/40 border border-outline/10 text-xs font-mono mb-4">
-                    <div>
-                      <p className="text-on-surface-variant text-[10px] uppercase">Subscribers</p>
-                      <p className="font-bold text-on-surface text-sm">{formatNumber(creator.subscribers)}</p>
-                    </div>
-                    <div>
-                      <p className="text-on-surface-variant text-[10px] uppercase">Engagement Rate</p>
-                      <p className="font-bold text-primary text-sm">{typeof creator.engagementRate === 'number' ? `${creator.engagementRate.toFixed(2)}%` : (creator.engagementRate || '0.0%')}</p>
-                    </div>
-                  </div>
+                            <div className="grid grid-cols-2 gap-3 p-3 rounded-2xl bg-surface-container-high/40 border border-outline/10 text-xs font-mono mb-4">
+                              <div>
+                                <p className="text-on-surface-variant text-[10px] uppercase">Subscribers</p>
+                                <p className="font-bold text-on-surface text-sm">{formatNumber(creator.subscribers)}</p>
+                              </div>
+                              <div>
+                                <p className="text-on-surface-variant text-[10px] uppercase">Engagement Rate</p>
+                                <p className="font-bold text-primary text-sm">{typeof creator.engagementRate === 'number' ? `${creator.engagementRate.toFixed(2)}%` : (creator.engagementRate || '0.0%')}</p>
+                              </div>
+                            </div>
 
-                  {/* AI Engagement Badge */}
-                  <div className="mb-4 p-3 rounded-2xl bg-primary/5 border border-primary/10 flex items-center justify-between">
-                    <div>
-                      <p className="text-[10px] font-mono text-primary font-bold uppercase tracking-wider">AI Engagement Tier</p>
-                      <p className="text-sm font-bold text-on-surface">
-                        {creator.aiEngagementTier || "CALCULATING..."}
-                      </p>
-                    </div>
-                    <div className="text-right">
-                      <p className="text-[10px] font-mono text-on-surface-variant">Confidence</p>
-                      <p className="text-xs font-bold text-primary">
-                        {creator.aiConfidence ? `${Math.round(creator.aiConfidence * 100)}%` : "N/A"}
-                      </p>
-                    </div>
+                            {/* AI Engagement Badge */}
+                            <div className="mb-4 p-3 rounded-2xl bg-primary/5 border border-primary/10 flex items-center justify-between">
+                              <div>
+                                <p className="text-[10px] font-mono text-primary font-bold uppercase tracking-wider">AI Engagement Tier</p>
+                                <p className="text-sm font-bold text-on-surface">
+                                  {creator.aiEngagementTier || "CALCULATING..."}
+                                </p>
+                              </div>
+                              <div className="text-right">
+                                <p className="text-[10px] font-mono text-on-surface-variant">Confidence</p>
+                                <p className="text-xs font-bold text-primary">
+                                  {creator.aiConfidence ? `${Math.round(creator.aiConfidence * 100)}%` : "N/A"}
+                                </p>
+                              </div>
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-2 pt-2 border-t border-outline/10">
+                            <Button variant={isSelected ? 'secondary' : 'outline'} size="sm" onClick={() => toggleSelect(creator)} className="flex-1">
+                              {isSelected ? <Check className="w-4 h-4 mr-1" /> : <Plus className="w-4 h-4 mr-1" />}
+                              {isSelected ? 'Selected' : 'Compare'}
+                            </Button>
+                            <Button variant="ghost" size="sm" onClick={() => openInspector(creator)}>
+                              <Eye className="w-4 h-4 mr-1" /> Inspect
+                            </Button>
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
+              );
+            };
 
-                <div className="flex items-center gap-2 pt-2 border-t border-outline/10">
-                  <Button variant={isSelected ? 'secondary' : 'outline'} size="sm" onClick={() => toggleSelect(creator)} className="flex-1">
-                    {isSelected ? <Check className="w-4 h-4 mr-1" /> : <Plus className="w-4 h-4 mr-1" />}
-                    {isSelected ? 'Selected' : 'Compare'}
-                  </Button>
-                  <Button variant="ghost" size="sm" onClick={() => openInspector(creator)}>
-                    <Eye className="w-4 h-4 mr-1" /> Inspect
-                  </Button>
-                </div>
-              </div>
+            return (
+              <>
+                {['Nano', 'Micro', 'Macro'].map((type) => renderGroup(type, groups[type]))}
+              </>
             );
-          })})()}
-        </div>
+          })()}
+        </>
       )}
+
       {/* Inspector Modal */}
       <Modal
         isOpen={inspectorModalOpen}

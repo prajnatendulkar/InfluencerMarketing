@@ -221,7 +221,7 @@ export const influencerService = {
           if (creatorData.averageComments) existing.averageComments = creatorData.averageComments;
           existing.engagementRate = engagementRateNumber !== null ? engagementRateNumber : existing.engagementRate;
         // Also keep string format for legacy compatibility
-        existing.engagementRateFormatted = engRateStr;
+        // legacy engagementRateFormatted removed
           existing.lastUpdated = new Date();
           await existing.save();
           return existing;
@@ -242,7 +242,7 @@ export const influencerService = {
           followersCount: creatorData.subscribers || 0,
           engagementRate: engagementRateNumber !== null ? engagementRateNumber : undefined,
         // legacy string field for UI compatibility
-        engagementRateFormatted: engRateStr,
+        // legacy engagementRateFormatted removed
           totalViews: creatorData.totalViews || 0,
           videoCount: creatorData.videoCount || 0,
           averageViews: creatorData.averageViews || 0,

@@ -1,5 +1,5 @@
-import axios from 'axios'; // <--- Make sure axios is imported at the top
 import { youtubeService } from '../services/youtubeService.js';
+import { predictEngagementRate } from '../services/pythonAIService.js';
 import { youtubeNicheService } from '../services/youtubeNicheService.js';
 import { Influencer } from '../models/Influencer.js';
 import { ApiResponse, ApiError } from '../utils/apiError.js';
@@ -37,7 +37,7 @@ const normalizeCreatorResponse = (creator, productDomain = '', niche = '') => {
     productDomainMatch: classification.productDomainMatch,
     matchedKeywords: classification.matchedKeywords,
     lastUpdated: creator.lastUpdated || new Date().toISOString(),
-    country: creator.country || 'N/A',
+    influencerType: creator.subscribers < 10000 ? 'Nano' : creator.subscribers < 100000 ? 'Micro' : 'Macro',
     creatorLocation: creatorRegion,
     description: creator.description || '',
     recentVideos: creator.recentVideos || [],
@@ -56,15 +56,9 @@ export const saveCreatorToMongoDB = async (normalizedCreator) => {
       name: normalizedCreator.channelName,
       handle: normalizedCreator.username || normalizedCreator.handle,
       avatar: normalizedCreator.thumbnail || '',
-      platform: 'YouTube',
-      platformId: normalizedCreator.channelId,
-      channelId: normalizedCreator.channelId,
-      subscribers: normalizedCreator.subscribers || 0,
-      followers: formatCount(normalizedCreator.subscribers),
-      followersCount: normalizedCreator.subscribers || 0,
-      engagementRate: `${normalizedCreator.engagementRate}%`,
-      aiEngagementTier: normalizedCreator.aiEngagementTier || 'AVERAGE', // Save AI Tier
       matchScore: Math.round((normalizedCreator.nicheConfidence || 0.85) * 100),
+      engagementRate: typeof normalizedCreator.engagementRate === 'number' ? normalizedCreator.engagementRate : 0,
+      influencerType: normalizedCreator.influencerType || (normalizedCreator.subscribers < 10000 ? 'Nano' : normalizedCreator.subscribers < 100000 ? 'Micro' : 'Macro'),
       location: normalizedCreator.creatorLocation || normalizedCreator.country || 'Global',
       country: normalizedCreator.country || 'N/A',
       verified: true,
@@ -228,26 +222,19 @@ export const getRecommendationsController = async (req, res, next) => {
 
     let creators = rawCreators.map((raw) => normalizeCreatorResponse(raw, domainFilter, nicheFilter));
 
-    // --- CALL PYTHON AI FOR EACH CREATOR TO GET TIER ---
+    // --- CALL PYTHON AI FOR EACH CREATOR TO GET PREDICTED ENGAGEMENT RATE ---
     for (let creator of creators) {
       try {
-        const aiResponse = await axios.post('http://127.0.0.1:8000/engagement-tier', {
-            likes: creator.averageLikes || 0,
-            views: creator.averageViews || 0,
-            subscribers: creator.subscribers || 0,
-            comments: creator.averageComments || 0
+        const rateResponse = await predictEngagementRate({
+          likes: creator.averageLikes || 0,
+          views: creator.averageViews || 0,
+          subscribers: creator.subscribers || 0,
+          comments: creator.averageComments || 0,
         });
-
-        creator.aiEngagementTier = aiResponse.data.tier;
-        creator.aiConfidence = aiResponse.data.confidence;
+        creator.engagementRate = typeof rateResponse?.engagement_rate === 'number' ? rateResponse.engagement_rate : 0;
       } catch (err) {
-        creator.aiEngagementTier = "AVERAGE"; // Fallback if python is down
-        creator.aiConfidence = 0.80;
-        console.error('[AI Engagement] Axios error:', err.message);
-        if (err.response) {
-          console.error('Status:', err.response.status);
-          console.error('Data:', err.response.data);
-        }
+        console.error('[AI Engagement Rate] Axios error:', err.message);
+        creator.engagementRate = 0;
       }
     }
 

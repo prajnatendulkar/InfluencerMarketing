@@ -11,7 +11,7 @@ const influencerSchema = new mongoose.Schema(
     followers: { type: String, default: '0' },
     followersCount: { type: Number, default: 0 },
     engagementRate: { type: Number, default: 0 },
-    matchScore: { type: Number, default: 90 },
+    influencerType: { type: String, enum: ['Nano', 'Micro', 'Macro'] },
     location: { type: String, default: 'Global' },
     verified: { type: Boolean, default: true },
     estimatedCpe: { type: String, default: '$0.10' },

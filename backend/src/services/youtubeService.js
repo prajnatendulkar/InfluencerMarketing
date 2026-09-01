@@ -194,15 +194,8 @@ export const getChannelsBatch = async (channelIds = []) => {
               ? `https://www.youtube.com/${snippet.customUrl}`
               : `https://www.youtube.com/channel/${channelId}`;
 
-            // Calculate estimated views & engagement from channel stats (FAST, 0 extra API calls!)
             const estimatedAvgViews = videoCount > 0 ? Math.round(totalViews / videoCount) : 0;
-            let estimatedEngagement = 0;
-            if (subscriberCount > 0 && estimatedAvgViews > 0) {
-              estimatedEngagement = Number(((estimatedAvgViews / subscriberCount) * 5).toFixed(2));
-            } else if (totalViews > 0 && subscriberCount > 0) {
-              estimatedEngagement = Number(((totalViews / subscriberCount) * 0.05).toFixed(2));
-            }
-            if (estimatedEngagement > 15) estimatedEngagement = 12.5;
+            const engagementRate = null;
 
             const channelRecord = {
               platform: 'youtube',
@@ -223,8 +216,8 @@ export const getChannelsBatch = async (channelIds = []) => {
               averageViews: estimatedAvgViews,
               averageLikes: Math.round(estimatedAvgViews * 0.04),
               averageComments: Math.round(estimatedAvgViews * 0.005),
-              engagementRate: estimatedEngagement,
-              engagementRateFormatted: `${estimatedEngagement.toFixed(2)}%`,
+              engagementRate: engagementRate,
+
               lastUpdated: new Date().toISOString(),
               dataSource: 'youtube_api',
             };

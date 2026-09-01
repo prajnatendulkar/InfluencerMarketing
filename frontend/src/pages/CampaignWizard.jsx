@@ -270,7 +270,7 @@ export const CampaignWizard = () => {
     } catch (err) {
       console.error('[CampaignWizard Log] Save campaign failed:', err);
       toastError(err.message || 'Unable to save campaign. Please try again.');
-    } fontFinally: {
+    } finally {
       setSavingCampaign(false);
     }
   };
@@ -540,98 +540,124 @@ export const CampaignWizard = () => {
                   Discovered <span className="font-bold text-primary">{discoveredCreators.length}</span> real YouTube creators. Select creators for campaign roster:
                 </p>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  {(() => {
-                    const sorted = [...discoveredCreators].sort((a, b) => {
-                      const confidenceA = Math.round((a.categoryConfidence || a.nicheConfidence || 0.88) * 100);
-                      const confidenceB = Math.round((b.categoryConfidence || b.nicheConfidence || 0.88) * 100);
-                      return confidenceB - confidenceA;
-                    });
-                    console.log('Rendering discoveredCreators sorted by Match percentage in CampaignWizard:', sorted.map(c => Math.round((c.categoryConfidence || c.nicheConfidence || 0.88) * 100)));
-                    return sorted.map((creator) => {
-                      const id = creator.channelId || creator._id || creator.id;
-                      const isSelected = selectedCreatorIds.includes(id);
-                      const confidencePct = Math.round((creator.categoryConfidence || creator.nicheConfidence || 0.88) * 100);
-                      const creatorRegion = creator.creatorLocation || countryToRegion(creator.country);
+                {(() => {
+                  const groups = {
+                    Nano: [],
+                    Micro: [],
+                    Macro: [],
+                  };
+                  discoveredCreators.forEach((creator) => {
+                    const subs = Number(creator.subscribers || 0);
+                    const type = creator.influencerType || (subs < 10000 ? 'Nano' : subs < 100000 ? 'Micro' : 'Macro');
+                    if (groups[type]) groups[type].push(creator);
+                  });
 
-                      return (
-                      <div
-                        key={id}
-                        onClick={() => toggleCreatorSelectionForCampaign(id)}
-                        className={`p-5 rounded-3xl border transition-all cursor-pointer flex flex-col justify-between space-y-4 ${
-                          isSelected
-                            ? 'bg-primary/10 border-primary ring-1 ring-primary/40 shadow-glow-primary/20'
-                            : 'bg-surface-container-high/30 border-outline/20 hover:border-outline/40'
-                        }`}
-                      >
-                        <div>
-                          <div className="flex items-start justify-between gap-3 mb-3">
-                            <div className="flex items-center gap-3">
-                              <Avatar src={creator.thumbnail || creator.avatar} name={creator.channelName || creator.name} size="md" verified />
-                              <div>
-                                <h4 className="font-bold text-sm text-on-surface line-clamp-1">{creator.channelName || creator.name}</h4>
-                                <p className="text-xs font-mono text-on-surface-variant">{creator.username || creator.handle}</p>
+                  const getMatchPercentage = (creator) =>
+                    Math.round(
+                      Number(creator.categoryConfidence ?? creator.nicheConfidence ?? 0) * 100
+                    );
+
+                  const renderGroup = (type, creators) => {
+                    if (!creators || creators.length === 0) return null;
+                    const sorted = [...creators].sort((a, b) => getMatchPercentage(b) - getMatchPercentage(a));
+                    return (
+                      <div key={type} className="mb-8">
+                        <h2 className="text-2xl font-bold mb-4 text-on-surface">{type} Influencers</h2>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                          {sorted.map((creator) => {
+                            const id = creator.channelId || creator._id || creator.id;
+                            const isSelected = selectedCreatorIds.includes(id);
+                            const confidencePct = getMatchPercentage(creator);
+                            const creatorRegion = creator.creatorLocation || countryToRegion(creator.country);
+                            return (
+                              <div
+                                key={id}
+                                onClick={() => toggleCreatorSelectionForCampaign(id)}
+                                className={`p-5 rounded-3xl border transition-all cursor-pointer flex flex-col justify-between space-y-4 ${
+                                  isSelected
+                                    ? 'bg-primary/10 border-primary ring-1 ring-primary/40 shadow-glow-primary/20'
+                                    : 'bg-surface-container-high/30 border-outline/20 hover:border-outline/40'
+                                }`}
+                              >
+                                <div>
+                                  <div className="flex items-start justify-between gap-3 mb-3">
+                                    <div className="flex items-center gap-3">
+                                      <Avatar src={creator.thumbnail || creator.avatar} name={creator.channelName || creator.name} size="md" verified />
+                                      <div>
+                                        <h4 className="font-bold text-sm text-on-surface line-clamp-1">
+                                          {creator.channelName || creator.name}
+                                        </h4>
+                                        <p className="text-xs font-mono text-on-surface-variant">
+                                          {creator.username || creator.handle}
+                                        </p>
+                                      </div>
+                                    </div>
+                                    <MatchScorePill score={confidencePct} />
+                                  </div>
+                                  <div className="flex flex-wrap gap-1.5 mb-3 text-xs font-mono">
+                                    <Badge variant="primary" className="text-[10px] flex items-center gap-1">
+                                      <Youtube className="w-3 h-3 text-red-500" /> YouTube
+                                    </Badge>
+                                    {creator.primaryProductDomain && (
+                                      <Badge variant="outline" className="text-[10px] text-secondary border-secondary/30">
+                                        {creator.primaryProductDomain}
+                                      </Badge>
+                                    )}
+                                    <Badge variant="surface" className="text-[10px]">
+                                      {creator.niche || 'General'}
+                                    </Badge>
+                                    <Badge variant="surface" className="text-[10px] text-accent">
+                                      {creatorRegion}
+                                    </Badge>
+                                  </div>
+                                  <div className="grid grid-cols-2 gap-2 p-2.5 rounded-2xl bg-surface-container-high/40 border border-outline/10 text-[11px] font-mono">
+                                    <div>
+                                      <span className="text-on-surface-variant text-[9px] uppercase block">Subscribers</span>
+                                      <strong className="text-on-surface">{formatNumber(creator.subscribers)}</strong>
+                                    </div>
+                                    <div>
+                                      <span className="text-on-surface-variant text-[9px] uppercase block">Avg Views</span>
+                                      <strong className="text-on-surface">{formatNumber(creator.averageViews)}</strong>
+                                    </div>
+                                    <div>
+                                      <span className="text-on-surface-variant text-[9px] uppercase block">Engagement</span>
+                                      <strong className="text-primary">{creator.engagementRate || 0}%</strong>
+                                    </div>
+                                    <div>
+                                      <span className="text-on-surface-variant text-[9px] uppercase block">Country</span>
+                                      <strong className="text-on-surface">{creator.country || 'N/A'}</strong>
+                                    </div>
+                                  </div>
+                                </div>
+                                <Button
+                                  variant={isSelected ? 'secondary' : 'outline'}
+                                  size="sm"
+                                  className="w-full text-xs font-mono mt-2"
+                                >
+                                  {isSelected ? (
+                                    <>
+                                      <Check className="w-3.5 h-3.5 mr-1 text-primary" /> Selected for Campaign
+                                    </>
+                                  ) : (
+                                    <>
+                                      <Plus className="w-3.5 h-3.5 mr-1" /> Select Creator
+                                    </>
+                                  )}
+                                </Button>
                               </div>
-                            </div>
-
-                            <MatchScorePill score={confidencePct} />
-                          </div>
-
-                          <div className="flex flex-wrap gap-1.5 mb-3 text-xs font-mono">
-                            <Badge variant="primary" className="text-[10px] flex items-center gap-1">
-                              <Youtube className="w-3 h-3 text-red-500" /> YouTube
-                            </Badge>
-
-                            {creator.primaryProductDomain && (
-                              <Badge variant="outline" className="text-[10px] text-secondary border-secondary/30">
-                                {creator.primaryProductDomain}
-                              </Badge>
-                            )}
-
-                            <Badge variant="surface" className="text-[10px]">
-                              {creator.niche || 'General'}
-                            </Badge>
-
-                            <Badge variant="surface" className="text-[10px] text-accent">
-                              {creatorRegion}
-                            </Badge>
-                          </div>
-
-                          <div className="grid grid-cols-2 gap-2 p-2.5 rounded-2xl bg-surface-container-high/40 border border-outline/10 text-[11px] font-mono">
-                            <div>
-                              <span className="text-on-surface-variant text-[9px] uppercase block">Subscribers</span>
-                              <strong className="text-on-surface">{formatNumber(creator.subscribers)}</strong>
-                            </div>
-                            <div>
-                              <span className="text-on-surface-variant text-[9px] uppercase block">Avg Views</span>
-                              <strong className="text-on-surface">{formatNumber(creator.averageViews)}</strong>
-                            </div>
-                            <div>
-                              <span className="text-on-surface-variant text-[9px] uppercase block">Engagement</span>
-                              <strong className="text-primary">{creator.engagementRate || 0}%</strong>
-                            </div>
-                            <div>
-                              <span className="text-on-surface-variant text-[9px] uppercase block">Country</span>
-                              <strong className="text-on-surface">{creator.country || 'N/A'}</strong>
-                            </div>
-                          </div>
+                            );
+                          })}
                         </div>
-
-                        <Button
-                          variant={isSelected ? 'secondary' : 'outline'}
-                          size="sm"
-                          className="w-full text-xs font-mono mt-2"
-                        >
-                          {isSelected ? (
-                            <><Check className="w-3.5 h-3.5 mr-1 text-primary" /> Selected for Campaign</>
-                          ) : (
-                            <><Plus className="w-3.5 h-3.5 mr-1" /> Select Creator</>
-                          )}
-                        </Button>
                       </div>
                     );
-                  })})()}
-                </div>
+                  };
+
+                  return (
+                    <>
+                      {['Nano', 'Micro', 'Macro'].map((type) => renderGroup(type, groups[type]))}
+                    </>
+                  );
+                })()}
               </div>
             )}
           </div>
