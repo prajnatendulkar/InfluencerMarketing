@@ -15,7 +15,7 @@ const influencerSchema = new mongoose.Schema(
     location: { type: String, default: 'Global' },
     verified: { type: Boolean, default: true },
     estimatedCpe: { type: String, default: '$0.10' },
-    authenticityScore: { type: String, default: '98.5%' },
+    authenticityScore: { type: Number, default: null },
     rates: {
       post: { type: String, default: '$2,000' },
       reel: { type: String, default: '$3,500' },

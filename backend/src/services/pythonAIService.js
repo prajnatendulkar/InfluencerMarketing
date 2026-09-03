@@ -46,7 +46,10 @@ export async function predictEngagementRate({ likes = 0, views = 0, subscribers 
     throw new Error(`Engagement rate prediction failed: ${err.message}`);
   }
 }
-export async function analyzeCommentsBatch(comments) {
+export async function analyzeCommentsBatch(comments = []) {
+  if (!comments || !Array.isArray(comments) || comments.length === 0) {
+    throw new Error('Comments array must not be empty for authenticity analysis');
+  }
   try {
     const response = await axios.post(`${PYTHON_API}/authenticity`, { comments }, { timeout: 8000 });
     return response.data;

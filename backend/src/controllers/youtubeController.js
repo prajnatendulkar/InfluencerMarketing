@@ -1,9 +1,35 @@
 import { youtubeService } from '../services/youtubeService.js';
 import { predictEngagementRate } from '../services/pythonAIService.js';
 import { youtubeNicheService } from '../services/youtubeNicheService.js';
+import { analyzeCommentsBatch } from '../services/pythonAIService.js';
 import { Influencer } from '../models/Influencer.js';
 import { ApiResponse, ApiError } from '../utils/apiError.js';
 import { countryToRegion } from '../utils/geoMapper.js';
+
+/**
+ * Helper to compute authenticity score from YouTube comments using DistilBERT via Python service
+ */
+export const computeCreatorAuthenticity = async (channelId) => {
+  if (!channelId) return null;
+  try {
+    const commentsRes = await youtubeService.getChannelComments(channelId, null, 25);
+    if (commentsRes && !commentsRes.commentsDisabled && commentsRes.comments && commentsRes.comments.length > 0) {
+      const commentTexts = commentsRes.comments
+        .map((c) => c.text || c.textDisplay)
+        .filter((t) => typeof t === 'string' && t.trim().length > 0);
+
+      if (commentTexts.length > 0) {
+        const sentimentResult = await analyzeCommentsBatch(commentTexts);
+        if (sentimentResult && typeof sentimentResult.authenticity_score === 'number') {
+          return sentimentResult.authenticity_score;
+        }
+      }
+    }
+  } catch (err) {
+    console.warn(`[Authenticity Analysis Notice] Could not calculate authenticity for ${channelId}:`, err.message);
+  }
+  return null;
+};
 
 /**
  * Format raw creator object into normalized Recommendation response schema
@@ -26,7 +52,8 @@ const normalizeCreatorResponse = (creator, productDomain = '', niche = '') => {
     averageViews: creator.averageViews || 0,
     averageLikes: creator.averageLikes || 0,
     averageComments: creator.averageComments || 0,
-    engagementRate: creator.engagementRate || 0,
+    engagementRate: typeof creator.engagementRate === 'number' ? creator.engagementRate : (parseFloat(creator.engagementRate) || 0),
+    authenticityScore: typeof creator.authenticityScore === 'number' ? creator.authenticityScore : null,
     productDomain: classification.productDomain,
     primaryProductDomain: classification.primaryProductDomain || classification.productDomain,
     secondaryProductDomains: classification.secondaryProductDomains || [],
@@ -52,10 +79,28 @@ export const saveCreatorToMongoDB = async (normalizedCreator) => {
   try {
     const filter = { platform: 'YouTube', channelId: normalizedCreator.channelId };
 
+    let authScore = normalizedCreator.authenticityScore;
+    if (authScore === null || authScore === undefined) {
+      authScore = await computeCreatorAuthenticity(normalizedCreator.channelId);
+    }
+
+    const numericEngRate = typeof normalizedCreator.engagementRate === 'number'
+      ? normalizedCreator.engagementRate
+      : (parseFloat(normalizedCreator.engagementRate) || 0);
+
     const updateDoc = {
       name: normalizedCreator.channelName,
       handle: normalizedCreator.username || normalizedCreator.handle,
       avatar: normalizedCreator.thumbnail || '',
+      platform: 'YouTube',
+      platformId: normalizedCreator.channelId,
+      channelId: normalizedCreator.channelId,
+      subscribers: normalizedCreator.subscribers || 0,
+      followers: formatCount(normalizedCreator.subscribers),
+      followersCount: normalizedCreator.subscribers || 0,
+      engagementRate: numericEngRate,
+      authenticityScore: typeof authScore === 'number' ? authScore : undefined,
+      aiEngagementTier: normalizedCreator.aiEngagementTier || 'AVERAGE', // Save AI Tier
       matchScore: Math.round((normalizedCreator.nicheConfidence || 0.85) * 100),
       engagementRate: typeof normalizedCreator.engagementRate === 'number' ? normalizedCreator.engagementRate : 0,
       influencerType: normalizedCreator.influencerType || (normalizedCreator.subscribers < 10000 ? 'Nano' : normalizedCreator.subscribers < 100000 ? 'Micro' : 'Macro'),
@@ -128,6 +173,9 @@ export const getChannelDetailsController = async (req, res, next) => {
 
     const raw = await youtubeService.getChannelById(channelId);
     const normalized = normalizeCreatorResponse(raw, productDomain, niche);
+    if (normalized.authenticityScore === null || normalized.authenticityScore === undefined) {
+      normalized.authenticityScore = await computeCreatorAuthenticity(channelId);
+    }
 
     res.status(200).json(new ApiResponse(200, normalized, 'YouTube channel details retrieved'));
   } catch (error) {

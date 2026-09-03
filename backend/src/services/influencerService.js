@@ -1,12 +1,11 @@
 import mongoose from 'mongoose';
 import { Influencer } from '../models/Influencer.js';
 import { Campaign } from '../models/Campaign.js';
-import { predictEngagementRate } from './pythonAIService.js';
+import { predictEngagementRate, analyzeCommentsBatch } from './pythonAIService.js';
+import { youtubeService } from './youtubeService.js';
 
 // Fallback in-memory store for temporary comparison sessions
 const inMemoryComparedStore = new Map();
-
-
 
 /**
  * Build relative 0-100 normalization layer for comparison radar chart
@@ -159,12 +158,12 @@ export const influencerService = {
       niche: 'Fitness & Tech',
       followers: '1.2M',
       subscribers: 1200000,
-      engagementRate: '4.8%',
+      engagementRate: 4.8,
       matchScore: 95,
       location: 'United States',
       verified: true,
       estimatedCpe: '$0.12',
-      authenticityScore: '98.2%',
+      authenticityScore: 98.2,
       rates: { post: '$2,500', reel: '$4,000', story: '$950' },
       demographics: {
         age: [
@@ -206,6 +205,27 @@ export const influencerService = {
     const engRateStr = numericRate !== null ? `${numericRate}%` : (creatorData.engagementRate || 'N/A');
     const engagementRateNumber = numericRate !== null ? numericRate : null;
 
+    let authenticityScore = typeof creatorData.authenticityScore === 'number' ? creatorData.authenticityScore : null;
+    if (authenticityScore === null && channelId) {
+      try {
+        const commentsRes = await youtubeService.getChannelComments(channelId, null, 25);
+        if (commentsRes && !commentsRes.commentsDisabled && commentsRes.comments && commentsRes.comments.length > 0) {
+          const commentTexts = commentsRes.comments
+            .map((c) => c.text || c.textDisplay)
+            .filter((t) => typeof t === 'string' && t.trim().length > 0);
+
+          if (commentTexts.length > 0) {
+            const sentimentRes = await analyzeCommentsBatch(commentTexts);
+            if (sentimentRes && typeof sentimentRes.authenticity_score === 'number') {
+              authenticityScore = sentimentRes.authenticity_score;
+            }
+          }
+        }
+      } catch (err) {
+        console.warn('[Authenticity Notice] Could not compute authenticity in persistCreatorForTeam:', err.message);
+      }
+    }
+
     if (mongoose.connection.readyState === 1) {
       try {
         const filter = { platform, channelId };
@@ -220,8 +240,7 @@ export const influencerService = {
           if (creatorData.averageLikes) existing.averageLikes = creatorData.averageLikes;
           if (creatorData.averageComments) existing.averageComments = creatorData.averageComments;
           existing.engagementRate = engagementRateNumber !== null ? engagementRateNumber : existing.engagementRate;
-        // Also keep string format for legacy compatibility
-        // legacy engagementRateFormatted removed
+          existing.authenticityScore = authenticityScore !== null ? authenticityScore : existing.authenticityScore;
           existing.lastUpdated = new Date();
           await existing.save();
           return existing;
@@ -241,8 +260,7 @@ export const influencerService = {
           followers: creatorData.subscribers ? creatorData.subscribers.toString() : '0',
           followersCount: creatorData.subscribers || 0,
           engagementRate: engagementRateNumber !== null ? engagementRateNumber : undefined,
-        // legacy string field for UI compatibility
-        // legacy engagementRateFormatted removed
+          authenticityScore: authenticityScore !== null ? authenticityScore : undefined,
           totalViews: creatorData.totalViews || 0,
           videoCount: creatorData.videoCount || 0,
           averageViews: creatorData.averageViews || 0,

@@ -18,3 +18,11 @@ uploads/
 # OS metadata
 .DS_Store
 Thumbs.db
+
+# Large ML model files
+python/best_model/model.safetensors
+python/best_model.zip
+
+# Python cache files
+__pycache__/
+*.pyc

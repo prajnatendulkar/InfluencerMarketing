@@ -1,0 +1,7 @@
+# Ignore dataset files
+*.csv
+*.xlsx
+*.parquet
+*.json
+*.tsv
+!.gitignore

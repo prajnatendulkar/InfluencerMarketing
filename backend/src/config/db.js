@@ -10,14 +10,15 @@ export const connectDB = async () => {
       const conn = await mongoose.connect(
         process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/influxai_db',
         {
-          serverSelectionTimeoutMS: 2000,
-          connectTimeoutMS: 2000,
+          serverSelectionTimeoutMS: 15000,
+          connectTimeoutMS: 15000,
         }
       );
       console.log(`[MongoDB] Database connected successfully: ${conn.connection.host}`);
       return;
     } catch (primaryErr) {
-      console.warn('[MongoDB] Primary connection failed, attempting fallback to localhost:', primaryErr.message);
+      console.warn('[MongoDB] Primary Atlas connection failed:', primaryErr.message || primaryErr);
+      console.warn('[MongoDB] Attempting fallback to localhost...');
       // Fallback to localhost MongoDB
       try {
         const fallbackConn = await mongoose.connect('mongodb://127.0.0.1:27017/influxai_db', {
