@@ -34,8 +34,9 @@ except Exception as e:
     print(f"Warning: engagement_model.joblib not loaded. Error: {e}")
 
 try:
-    distilbert_pipe = pipeline('sentiment-analysis', model='distilbert/distilbert-base-uncased-finetuned-sst-2-english')
-    print("[OK] Loaded DistilBERT sentiment pipeline")
+    best_model_path = os.path.join(BASE_DIR, 'best_model')
+    distilbert_pipe = pipeline('sentiment-analysis', model=best_model_path, tokenizer=best_model_path)
+    print(f"[OK] Loaded local DistilBERT sentiment pipeline from {best_model_path}")
 except Exception as e:
     print(f"Warning: DistilBERT pipeline not loaded. Error: {e}")
 
@@ -101,8 +102,9 @@ async def predict_sentiment_bert(request: SentimentRequest):
     if not distilbert_pipe:
         raise HTTPException(status_code=500, detail="DistilBERT model not loaded.")
     try:
-        result = distilbert_pipe(request.text)[0]
-        return SentimentResponse(sentiment=result['label'], confidence=round(result['score'], 4))
+        result = distilbert_pipe(request.text, truncation=True, max_length=128)[0]
+        label = str(result['label']).upper()
+        return SentimentResponse(sentiment=label, confidence=round(float(result['score']), 4))
     except Exception as e:
         raise HTTPException(status_code=400, detail=str(e))
 
@@ -135,12 +137,13 @@ async def predict_authenticity(request: AuthenticityRequest):
     try:
         results = distilbert_pipe(
             valid_comments,
-            truncation=True
+            truncation=True,
+            max_length=128
         )
 
         positive_count = sum(
             1 for result in results
-            if result["label"] == "POSITIVE"
+            if str(result["label"]).upper() == "POSITIVE"
         )
 
         negative_count = len(results) - positive_count

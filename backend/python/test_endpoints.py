@@ -30,7 +30,7 @@ def test_all_endpoints():
     assert resp2.status_code == 200, f"/sentiment-bert failed: {resp2.status_code} {resp2.text}"
     data2 = resp2.json()
     print(f"[OK] /sentiment-bert response: {data2}")
-    assert data2["sentiment"] in ["POSITIVE", "NEGATIVE"]
+    assert data2["sentiment"] in ["POSITIVE", "NEGATIVE", "NEUTRAL"]
 
     # 3. Test /authenticity (DistilBERT Batch Comments)
     print("\n[3/4] Testing POST /authenticity...")
