@@ -422,22 +422,22 @@ export const InfluencerRecommendations = () => {
                             </div>
 
                             <div className="grid grid-cols-3 gap-2 p-3 rounded-2xl bg-surface-container-high/40 border border-outline/10 text-xs font-mono mb-4">
-                            <div>
-                            <p className="text-on-surface-variant text-[10px] uppercase">Subscribers</p>
-                            <p className="font-bold text-on-surface text-sm">{formatNumber(creator.subscribers)}</p>
-                            </div>
-                            <div>
-                            <p className="text-on-surface-variant text-[10px] uppercase">Engagement Rate</p>
-                            <p className="font-bold text-tertiary text-sm">{typeof creator.engagementRate === 'number' ? `${creator.engagementRate.toFixed(2)}%` : (creator.engagementRate || '0.0%')}</p>
-                            </div>
-                            <div>
-                            <p className="text-on-surface-variant text-[10px] uppercase">Authenticity</p>
-                            <p className="font-bold text-primary text-sm">
-                            {typeof creator.authenticityScore === 'number'
-                            ? `${creator.authenticityScore.toFixed(1)}%`
-                            : (creator.authenticityScore || 'N/A')}
-                            </p>
-                            </div>
+                              <div>
+                                <p className="text-on-surface-variant text-[10px] uppercase">Subscribers</p>
+                                <p className="font-bold text-on-surface text-sm">{formatNumber(creator.subscribers)}</p>
+                              </div>
+                              <div>
+                                <p className="text-on-surface-variant text-[10px] uppercase">Engagement Rate</p>
+                                <p className="font-bold text-tertiary text-sm">{typeof creator.engagementRate === 'number' ? `${creator.engagementRate.toFixed(2)}%` : (creator.engagementRate || '0.0%')}</p>
+                              </div>
+                              <div>
+                                <p className="text-on-surface-variant text-[10px] uppercase">Authenticity</p>
+                                <p className="font-bold text-primary text-sm">
+                                  {typeof creator.authenticityScore === 'number'
+                                    ? `${creator.authenticityScore.toFixed(1)}%`
+                                    : (creator.authenticityScore || 'N/A')}
+                                </p>
+                              </div>
                             </div>
 
                             {/* AI Engagement Badge */}
@@ -455,7 +455,54 @@ export const InfluencerRecommendations = () => {
                                 </p>
                               </div>
                             </div>
+
+                            {/* Comment Sentiment */}
+                            <div className="mb-4 p-3 rounded-2xl bg-surface-container-high/40 border border-outline/10 text-xs font-mono">
+                              <div className="flex items-center justify-between mb-2">
+                                <span className="text-[10px] uppercase font-bold text-on-surface-variant tracking-wider">Comment Sentiment</span>
+                                {creator.sentiment ? (
+                                  <div className="flex items-center gap-1.5 font-bold">
+                                    <span className={
+                                      creator.sentiment === 'POSITIVE' ? 'text-emerald-400' :
+                                      creator.sentiment === 'NEUTRAL' ? 'text-amber-400' :
+                                      'text-rose-400'
+                                    }>
+                                      {creator.sentiment}
+                                    </span>
+                                    <span className="text-on-surface-variant text-[11px]">
+                                      {typeof creator.sentimentConfidence === 'number'
+                                        ? `${Math.round(creator.sentimentConfidence * 100)}%`
+                                        : ''}
+                                    </span>
+                                  </div>
+                                ) : (
+                                  <span className="text-on-surface-variant text-[11px] font-semibold">Unavailable</span>
+                                )}
+                              </div>
+
+                              <div className="grid grid-cols-3 gap-1 text-[11px]">
+                                <div>
+                                  <span className="text-on-surface-variant block text-[10px]">Positive</span>
+                                  <span className="font-bold text-emerald-400">
+                                    {typeof creator.positivePercentage === 'number' ? `${creator.positivePercentage.toFixed(0)}%` : 'N/A'}
+                                  </span>
+                                </div>
+                                <div>
+                                  <span className="text-on-surface-variant block text-[10px]">Neutral</span>
+                                  <span className="font-bold text-amber-400">
+                                    {typeof creator.neutralPercentage === 'number' ? `${creator.neutralPercentage.toFixed(0)}%` : 'N/A'}
+                                  </span>
+                                </div>
+                                <div>
+                                  <span className="text-on-surface-variant block text-[10px]">Negative</span>
+                                  <span className="font-bold text-rose-400">
+                                    {typeof creator.negativePercentage === 'number' ? `${creator.negativePercentage.toFixed(0)}%` : 'N/A'}
+                                  </span>
+                                </div>
+                              </div>
+                            </div>
                           </div>
+
                           <div className="flex items-center gap-2 pt-2 border-t border-outline/10">
                             <Button variant={isSelected ? 'secondary' : 'outline'} size="sm" onClick={() => toggleSelect(creator)} className="flex-1">
                               {isSelected ? <Check className="w-4 h-4 mr-1" /> : <Plus className="w-4 h-4 mr-1" />}
@@ -508,6 +555,43 @@ export const InfluencerRecommendations = () => {
                   ? `${selectedYtCreator.authenticityScore.toFixed(1)}%`
                   : (selectedYtCreator?.authenticityScore || 'N/A')}
               </p>
+            </div>
+          </div>
+
+          {/* Comment Sentiment Summary in Modal */}
+          <div className="p-4 bg-surface-container-high/40 rounded-xl font-mono text-xs space-y-2">
+            <div className="flex items-center justify-between border-b border-outline/10 pb-2">
+              <span className="text-on-surface-variant uppercase font-bold text-[11px] tracking-wider">Comment Sentiment Analysis</span>
+              <span className={`font-bold ${
+                selectedYtCreator?.sentiment === 'POSITIVE' ? 'text-emerald-400' :
+                selectedYtCreator?.sentiment === 'NEUTRAL' ? 'text-amber-400' :
+                selectedYtCreator?.sentiment === 'NEGATIVE' ? 'text-rose-400' : 'text-on-surface-variant'
+              }`}>
+                {selectedYtCreator?.sentiment || 'N/A'}
+                {typeof selectedYtCreator?.sentimentConfidence === 'number'
+                  ? ` (${Math.round(selectedYtCreator.sentimentConfidence * 100)}%)`
+                  : ''}
+              </span>
+            </div>
+            <div className="grid grid-cols-3 gap-2 text-center pt-1">
+              <div>
+                <p className="text-[10px] text-on-surface-variant uppercase">Positive</p>
+                <p className="font-bold text-emerald-400 text-sm">
+                  {typeof selectedYtCreator?.positivePercentage === 'number' ? `${selectedYtCreator.positivePercentage.toFixed(1)}%` : 'N/A'}
+                </p>
+              </div>
+              <div>
+                <p className="text-[10px] text-on-surface-variant uppercase">Neutral</p>
+                <p className="font-bold text-amber-400 text-sm">
+                  {typeof selectedYtCreator?.neutralPercentage === 'number' ? `${selectedYtCreator.neutralPercentage.toFixed(1)}%` : 'N/A'}
+                </p>
+              </div>
+              <div>
+                <p className="text-[10px] text-on-surface-variant uppercase">Negative</p>
+                <p className="font-bold text-rose-400 text-sm">
+                  {typeof selectedYtCreator?.negativePercentage === 'number' ? `${selectedYtCreator.negativePercentage.toFixed(1)}%` : 'N/A'}
+                </p>
+              </div>
             </div>
           </div>
         </div>

@@ -116,7 +116,10 @@ class AuthenticityRequest(BaseModel):
 class AuthenticityResponse(BaseModel):
     authenticity_score: float
     positive_percentage: float
+    neutral_percentage: float
     negative_percentage: float
+    sentiment: str
+    confidence: float
 
 
 @router.post('/authenticity', response_model=AuthenticityResponse)
@@ -141,16 +144,33 @@ async def predict_authenticity(request: AuthenticityRequest):
             max_length=128
         )
 
+        total = len(results)
+
         positive_count = sum(
             1 for result in results
             if str(result["label"]).upper() == "POSITIVE"
         )
-
-        negative_count = len(results) - positive_count
-        total = len(results)
+        neutral_count = sum(
+            1 for result in results
+            if str(result["label"]).upper() == "NEUTRAL"
+        )
+        negative_count = sum(
+            1 for result in results
+            if str(result["label"]).upper() == "NEGATIVE"
+        )
 
         positive_percentage = (positive_count / total) * 100
+        neutral_percentage = (neutral_count / total) * 100
         negative_percentage = (negative_count / total) * 100
+
+        sentiment_counts = {
+            "POSITIVE": positive_count,
+            "NEUTRAL": neutral_count,
+            "NEGATIVE": negative_count,
+        }
+
+        sentiment = max(sentiment_counts, key=sentiment_counts.get)
+        confidence = sentiment_counts[sentiment] / total
 
         # Sentiment-based authenticity score: Positive sentiment % from DistilBERT
         authenticity_score = positive_percentage
@@ -158,7 +178,10 @@ async def predict_authenticity(request: AuthenticityRequest):
         return AuthenticityResponse(
             authenticity_score=round(authenticity_score, 2),
             positive_percentage=round(positive_percentage, 2),
-            negative_percentage=round(negative_percentage, 2)
+            neutral_percentage=round(neutral_percentage, 2),
+            negative_percentage=round(negative_percentage, 2),
+            sentiment=sentiment,
+            confidence=round(confidence, 4)
         )
 
     except Exception as e:

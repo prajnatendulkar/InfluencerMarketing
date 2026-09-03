@@ -7,9 +7,9 @@ import { ApiResponse, ApiError } from '../utils/apiError.js';
 import { countryToRegion } from '../utils/geoMapper.js';
 
 /**
- * Helper to compute authenticity score from YouTube comments using DistilBERT via Python service
+ * Helper to compute authenticity score and sentiment analysis from YouTube comments using DistilBERT via Python service
  */
-export const computeCreatorAuthenticity = async (channelId) => {
+export const computeCreatorSentimentAndAuthenticity = async (channelId) => {
   if (!channelId) return null;
   try {
     const commentsRes = await youtubeService.getChannelComments(channelId, null, 25);
@@ -20,15 +20,27 @@ export const computeCreatorAuthenticity = async (channelId) => {
 
       if (commentTexts.length > 0) {
         const sentimentResult = await analyzeCommentsBatch(commentTexts);
-        if (sentimentResult && typeof sentimentResult.authenticity_score === 'number') {
-          return sentimentResult.authenticity_score;
+        if (sentimentResult) {
+          return {
+            authenticityScore: typeof sentimentResult.authenticity_score === 'number' ? sentimentResult.authenticity_score : null,
+            sentiment: sentimentResult.sentiment || null,
+            sentimentConfidence: typeof sentimentResult.confidence === 'number' ? sentimentResult.confidence : null,
+            positivePercentage: typeof sentimentResult.positive_percentage === 'number' ? sentimentResult.positive_percentage : null,
+            neutralPercentage: typeof sentimentResult.neutral_percentage === 'number' ? sentimentResult.neutral_percentage : null,
+            negativePercentage: typeof sentimentResult.negative_percentage === 'number' ? sentimentResult.negative_percentage : null,
+          };
         }
       }
     }
   } catch (err) {
-    console.warn(`[Authenticity Analysis Notice] Could not calculate authenticity for ${channelId}:`, err.message);
+    console.warn(`[Authenticity Analysis Notice] Could not calculate authenticity/sentiment for ${channelId}:`, err.message);
   }
   return null;
+};
+
+export const computeCreatorAuthenticity = async (channelId) => {
+  const result = await computeCreatorSentimentAndAuthenticity(channelId);
+  return result ? result.authenticityScore : null;
 };
 
 /**
@@ -54,6 +66,11 @@ const normalizeCreatorResponse = (creator, productDomain = '', niche = '') => {
     averageComments: creator.averageComments || 0,
     engagementRate: typeof creator.engagementRate === 'number' ? creator.engagementRate : (parseFloat(creator.engagementRate) || 0),
     authenticityScore: typeof creator.authenticityScore === 'number' ? creator.authenticityScore : null,
+    sentiment: creator.sentiment || null,
+    sentimentConfidence: typeof creator.sentimentConfidence === 'number' ? creator.sentimentConfidence : null,
+    positivePercentage: typeof creator.positivePercentage === 'number' ? creator.positivePercentage : null,
+    neutralPercentage: typeof creator.neutralPercentage === 'number' ? creator.neutralPercentage : null,
+    negativePercentage: typeof creator.negativePercentage === 'number' ? creator.negativePercentage : null,
     productDomain: classification.productDomain,
     primaryProductDomain: classification.primaryProductDomain || classification.productDomain,
     secondaryProductDomains: classification.secondaryProductDomains || [],
@@ -80,8 +97,13 @@ export const saveCreatorToMongoDB = async (normalizedCreator) => {
     const filter = { platform: 'YouTube', channelId: normalizedCreator.channelId };
 
     let authScore = normalizedCreator.authenticityScore;
+    let sentData = null;
+
     if (authScore === null || authScore === undefined) {
-      authScore = await computeCreatorAuthenticity(normalizedCreator.channelId);
+      sentData = await computeCreatorSentimentAndAuthenticity(normalizedCreator.channelId);
+      if (sentData) {
+        authScore = sentData.authenticityScore;
+      }
     }
 
     const numericEngRate = typeof normalizedCreator.engagementRate === 'number'
@@ -100,6 +122,11 @@ export const saveCreatorToMongoDB = async (normalizedCreator) => {
       followersCount: normalizedCreator.subscribers || 0,
       engagementRate: numericEngRate,
       authenticityScore: typeof authScore === 'number' ? authScore : undefined,
+      sentiment: normalizedCreator.sentiment || sentData?.sentiment || undefined,
+      sentimentConfidence: normalizedCreator.sentimentConfidence ?? sentData?.sentimentConfidence ?? undefined,
+      positivePercentage: normalizedCreator.positivePercentage ?? sentData?.positivePercentage ?? undefined,
+      neutralPercentage: normalizedCreator.neutralPercentage ?? sentData?.neutralPercentage ?? undefined,
+      negativePercentage: normalizedCreator.negativePercentage ?? sentData?.negativePercentage ?? undefined,
       aiEngagementTier: normalizedCreator.aiEngagementTier || 'AVERAGE', // Save AI Tier
       matchScore: Math.round((normalizedCreator.nicheConfidence || 0.85) * 100),
       engagementRate: typeof normalizedCreator.engagementRate === 'number' ? normalizedCreator.engagementRate : 0,
@@ -173,8 +200,16 @@ export const getChannelDetailsController = async (req, res, next) => {
 
     const raw = await youtubeService.getChannelById(channelId);
     const normalized = normalizeCreatorResponse(raw, productDomain, niche);
-    if (normalized.authenticityScore === null || normalized.authenticityScore === undefined) {
-      normalized.authenticityScore = await computeCreatorAuthenticity(channelId);
+    if (normalized.authenticityScore === null || normalized.authenticityScore === undefined || normalized.sentiment === null) {
+      const sentData = await computeCreatorSentimentAndAuthenticity(channelId);
+      if (sentData) {
+        normalized.authenticityScore = sentData.authenticityScore;
+        normalized.sentiment = sentData.sentiment;
+        normalized.sentimentConfidence = sentData.sentimentConfidence;
+        normalized.positivePercentage = sentData.positivePercentage;
+        normalized.neutralPercentage = sentData.neutralPercentage;
+        normalized.negativePercentage = sentData.negativePercentage;
+      }
     }
 
     res.status(200).json(new ApiResponse(200, normalized, 'YouTube channel details retrieved'));
@@ -270,7 +305,7 @@ export const getRecommendationsController = async (req, res, next) => {
 
     let creators = rawCreators.map((raw) => normalizeCreatorResponse(raw, domainFilter, nicheFilter));
 
-    // --- CALL PYTHON AI FOR EACH CREATOR TO GET PREDICTED ENGAGEMENT RATE ---
+    // --- CALL PYTHON AI FOR EACH CREATOR TO GET PREDICTED ENGAGEMENT RATE & SENTIMENT ---
     for (let creator of creators) {
       try {
         const rateResponse = await predictEngagementRate({
@@ -283,6 +318,22 @@ export const getRecommendationsController = async (req, res, next) => {
       } catch (err) {
         console.error('[AI Engagement Rate] Axios error:', err.message);
         creator.engagementRate = 0;
+      }
+
+      if (creator.authenticityScore === null || creator.sentiment === null) {
+        try {
+          const sentData = await computeCreatorSentimentAndAuthenticity(creator.channelId);
+          if (sentData) {
+            creator.authenticityScore = sentData.authenticityScore;
+            creator.sentiment = sentData.sentiment;
+            creator.sentimentConfidence = sentData.sentimentConfidence;
+            creator.positivePercentage = sentData.positivePercentage;
+            creator.neutralPercentage = sentData.neutralPercentage;
+            creator.negativePercentage = sentData.negativePercentage;
+          }
+        } catch (sentErr) {
+          console.warn(`[YouTube Controller] Sentiment fetch warning for ${creator.channelId}:`, sentErr.message);
+        }
       }
     }
 
