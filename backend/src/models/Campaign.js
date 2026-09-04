@@ -46,6 +46,9 @@ const campaignSchema = new mongoose.Schema(
         engagementRate: Number,
         niche: String,
         productDomain: String,
+        instagramUrl: String,
+        instagramHandle: String,
+        businessEmail: String,
       },
     ],
     aiAnalysis: {

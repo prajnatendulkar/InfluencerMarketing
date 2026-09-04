@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useLocation, Link, useNavigate } from 'react-router-dom';
-import { GitCompare, Plus, UserMinus, RotateCcw, ArrowLeft, Check, Search, Rocket } from 'lucide-react';
+import { GitCompare, Plus, UserMinus, RotateCcw, ArrowLeft, Check, Search, Rocket, Sparkles, RefreshCw, Eye } from 'lucide-react';
 import { Button } from '../components/common/Button';
 import { RadarChartCard } from '../components/charts/RadarChartCard';
 import { MatchScorePill } from '../components/common/MatchScorePill';
@@ -10,6 +10,7 @@ import { Modal } from '../components/common/Modal';
 import { Input } from '../components/common/Input';
 import { influencerService } from '../services/influencerService';
 import { campaignService } from '../services/campaignService';
+import { youtubeService } from '../services/youtubeService';
 import { useToast } from '../contexts/ToastContext';
 
 /**
@@ -31,6 +32,132 @@ export const CompareInfluencers = () => {
 
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [modalSearch, setModalSearch] = useState('');
+  const [modalSearchResults, setModalSearchResults] = useState([]);
+  const [isSearchingModal, setIsSearchingModal] = useState(false);
+  const [isAnalyzingSentiment, setIsAnalyzingSentiment] = useState(false);
+  const [selectedDetailKeys, setSelectedDetailKeys] = useState([]);
+
+  useEffect(() => {
+    if (comparedCreators && comparedCreators.length > 0) {
+      const keys = comparedCreators.slice(0, 4).map((c) => c._id || c.id || c.channelId || c.platformId);
+      setSelectedDetailKeys(keys);
+    } else {
+      setSelectedDetailKeys([]);
+    }
+  }, [comparedCreators]);
+
+  const toggleDetailSelection = (creator) => {
+    const key = creator._id || creator.id || creator.channelId || creator.platformId;
+    if (selectedDetailKeys.includes(key)) {
+      setSelectedDetailKeys((prev) => prev.filter((k) => k !== key));
+    } else {
+      if (selectedDetailKeys.length >= 4) {
+        toastWarning('Maximum 4 influencers can be selected for detailed information.');
+        return;
+      }
+      setSelectedDetailKeys((prev) => [...prev, key]);
+    }
+  };
+
+  const handleViewInfluencerInformation = () => {
+    const selectedCreatorsForDetail = comparedCreators.filter((c) => {
+      const key = c._id || c.id || c.channelId || c.platformId;
+      return selectedDetailKeys.includes(key);
+    });
+
+    if (selectedCreatorsForDetail.length === 0) {
+      toastWarning('Please select at least 1 creator to view detailed information.');
+      return;
+    }
+
+    const first = selectedCreatorsForDetail[0];
+    const targetId = first._id || first.id || first.channelId || first.platformId;
+
+    navigate(`/influencers/${targetId}`, {
+      state: {
+        creator: first,
+        creators: selectedCreatorsForDetail,
+        comparedCreators: comparedCreators,
+        activeCampaign: activeCampaign,
+        fromCompare: true,
+      },
+    });
+  };
+
+  useEffect(() => {
+    if (!isAddModalOpen) return;
+
+    const timer = setTimeout(async () => {
+      const queryTerm = modalSearch.trim() || (activeCampaign?.productDomain ? `${activeCampaign.productDomain} creator` : 'popular youtube creator');
+      setIsSearchingModal(true);
+      try {
+        const res = await youtubeService.searchCreators({ query: queryTerm });
+        setModalSearchResults(res.creators || []);
+      } catch (err) {
+        console.warn('[Compare Modal] YouTube search error:', err.message);
+        setModalSearchResults([]);
+      } finally {
+        setIsSearchingModal(false);
+      }
+    }, 350);
+
+    return () => clearTimeout(timer);
+  }, [modalSearch, isAddModalOpen, activeCampaign]);
+
+  const handleAnalyzeSentiment = async () => {
+    if (comparedCreators.length === 0) return;
+    setIsAnalyzingSentiment(true);
+
+    const channelIds = comparedCreators
+      .map((c) => c.channelId || c.platformId)
+      .filter(Boolean);
+
+    let batchRes = {};
+    if (channelIds.length > 0) {
+      try {
+        batchRes = await youtubeService.getBatchSentiment(channelIds);
+      } catch (err) {
+        console.warn('[Compare Sentiment] Error fetching batch sentiment:', err);
+      }
+    }
+
+    setComparedCreators((prev) =>
+      prev.map((c) => {
+        const channelId = c.channelId || c.platformId;
+        if (!channelId) {
+          return {
+            ...c,
+            sentimentAnalyzed: true,
+            sentimentError: 'No YouTube comments available for analysis.',
+          };
+        }
+
+        const res = batchRes[channelId];
+        if (res && !res.commentsDisabled && res.sentiment) {
+          return {
+            ...c,
+            sentimentAnalyzed: true,
+            sentimentError: null,
+            sentiment: res.sentiment,
+            sentimentConfidence: res.confidence ?? res.sentimentConfidence,
+            positivePercentage: res.positive_percentage ?? res.positivePercentage,
+            neutralPercentage: res.neutral_percentage ?? res.neutralPercentage,
+            negativePercentage: res.negative_percentage ?? res.negativePercentage,
+            authenticityScore: res.authenticity_score ?? res.authenticityScore ?? c.authenticityScore,
+          };
+        } else {
+          return {
+            ...c,
+            sentimentAnalyzed: true,
+            sentimentError: 'Comments are disabled or unavailable for this YouTube channel.',
+          };
+        }
+      })
+    );
+
+    setIsAnalyzingSentiment(false);
+    success('Comment sentiment analysis completed for compared influencers.');
+  };
 
   const getCreatorKey = (creator) => {
     return creator._id || creator.id || creator.channelId || creator.platformId;
@@ -57,7 +184,6 @@ export const CompareInfluencers = () => {
       const num = Number(creator.engagementRate);
       if (!isNaN(num) && num > 0) return `${num.toFixed(2)}%`;
     }
-    // No valid engagementRate available
     return 'N/A';
   };
 
@@ -142,6 +268,11 @@ export const CompareInfluencers = () => {
   };
 
   const handleAddCreatorSelection = async (creator) => {
+    if (comparedCreators.length >= 4) {
+      toastWarning('Maximum 4 influencers can be compared at a time.');
+      return;
+    }
+
     const key = getCreatorKey(creator);
     const isAlreadyActive = comparedCreators.some((c) => getCreatorKey(c) === key);
 
@@ -150,17 +281,42 @@ export const CompareInfluencers = () => {
       return;
     }
 
-    try {
-      const savedDoc = await influencerService.addToCompare(creator);
-      const newCreatorObj = savedDoc || creator;
+    const formattedCreator = {
+      ...creator,
+      _id: creator._id || creator.id || creator.channelId,
+      id: creator.id || creator.channelId,
+      channelId: creator.channelId || creator.platformId || creator.id,
+      platformId: creator.platformId || creator.channelId || creator.id,
+      name: creator.name || creator.channelName || creator.creatorName || 'YouTube Creator',
+      channelName: creator.channelName || creator.name || 'YouTube Creator',
+      handle: creator.handle || creator.username || `@${creator.channelId || creator.id}`,
+      avatar: creator.avatar || creator.thumbnail,
+      thumbnail: creator.thumbnail || creator.avatar,
+      platform: creator.platform || 'YouTube',
+      subscribers: Number(creator.subscribers || creator.followersCount || 0),
+      engagementRate: typeof creator.engagementRate === 'number' ? creator.engagementRate : 0,
+      averageViews: Number(creator.averageViews || 0),
+      averageLikes: Number(creator.averageLikes || 0),
+      averageComments: Number(creator.averageComments || 0),
+      authenticityScore: typeof creator.authenticityScore === 'number' ? creator.authenticityScore : 'N/A',
+      matchScore: creator.matchScore || 85,
+      productDomain: creator.productDomain || activeCampaign?.productDomain || '',
+      niche: creator.niche || activeCampaign?.creatorNiche || 'General',
+      country: creator.country || 'N/A',
+    };
 
-      setComparedCreators((prev) => [...prev, newCreatorObj]);
-      setRemovedCreators((prev) => prev.filter((c) => getCreatorKey(c) !== key));
-      setIsAddModalOpen(false);
-      success(`Added ${creator.name || creator.channelName} to comparison matrix.`);
+    try {
+      if (influencerService.addToCompare) {
+        await influencerService.addToCompare(formattedCreator).catch(() => {});
+      }
     } catch (err) {
-      toastError('Failed to add creator to comparison matrix');
+      // non-blocking
     }
+
+    setComparedCreators((prev) => [...prev, formattedCreator]);
+    setRemovedCreators((prev) => prev.filter((c) => getCreatorKey(c) !== key));
+    setIsAddModalOpen(false);
+    success(`Added ${formattedCreator.name || formattedCreator.channelName} to comparison matrix.`);
   };
 
   const handleProceedToDashboard = () => {
@@ -247,17 +403,10 @@ export const CompareInfluencers = () => {
 
   const radarData = buildRadarData();
 
-  const availableForModal = allAvailableCreators.filter((creator) => {
+  const availableForModal = modalSearchResults.filter((creator) => {
     const key = getCreatorKey(creator);
     const isAlreadyActive = comparedCreators.some((c) => getCreatorKey(c) === key);
-    if (isAlreadyActive) return false;
-
-    if (!modalSearch.trim()) return true;
-    const s = modalSearch.toLowerCase();
-    const nameStr = (creator.name || creator.channelName || '').toLowerCase();
-    const handleStr = (creator.handle || creator.username || '').toLowerCase();
-    const nicheStr = (creator.niche || '').toLowerCase();
-    return nameStr.includes(s) || handleStr.includes(s) || nicheStr.includes(s);
+    return !isAlreadyActive;
   });
 
   return (
@@ -282,12 +431,38 @@ export const CompareInfluencers = () => {
           )}
         </div>
 
-        <div className="flex gap-3">
-          <Button variant="outline" icon={Plus} onClick={() => setIsAddModalOpen(true)}>
-            Add Creator to Compare
+        <div className="flex flex-wrap gap-3">
+          <Button
+            variant="secondary"
+            icon={isAnalyzingSentiment ? RefreshCw : Sparkles}
+            onClick={handleAnalyzeSentiment}
+            disabled={isAnalyzingSentiment || comparedCreators.length === 0}
+            className={isAnalyzingSentiment ? 'animate-pulse' : ''}
+          >
+            {isAnalyzingSentiment ? 'Analyzing sentiment...' : 'Analyze Comment Sentiment'}
           </Button>
 
-          <Button variant="primary" icon={Rocket} onClick={handleProceedToDashboard} className="shadow-glow-primary">
+          <Button
+            variant="primary"
+            icon={Eye}
+            onClick={handleViewInfluencerInformation}
+            disabled={selectedDetailKeys.length === 0}
+            className="shadow-glow-primary"
+          >
+            View Influencer Information ({selectedDetailKeys.length}/4)
+          </Button>
+
+          {comparedCreators.length < 4 ? (
+            <Button variant="outline" icon={Plus} onClick={() => setIsAddModalOpen(true)}>
+              Add Creator to Compare
+            </Button>
+          ) : (
+            <Button variant="outline" icon={Plus} disabled className="opacity-50 cursor-not-allowed text-xs">
+              Max 4 Creators Reached
+            </Button>
+          )}
+
+          <Button variant="outline" icon={Rocket} onClick={handleProceedToDashboard}>
             Complete & Go to Dashboard
           </Button>
         </div>
@@ -314,6 +489,72 @@ export const CompareInfluencers = () => {
 
       {!loading && comparedCreators.length > 0 && (
         <>
+          {/* Detailed Information Selection Panel */}
+          <div className="glass-card rounded-3xl p-5 border border-outline/20 space-y-4 font-mono">
+            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+              <div>
+                <h3 className="text-xs uppercase font-bold text-on-surface tracking-wider flex items-center gap-2">
+                  <Eye className="w-4 h-4 text-primary" />
+                  SELECT INFLUENCERS FOR DETAILED INFORMATION
+                </h3>
+                <p className="text-xs text-on-surface-variant mt-0.5">
+                  Select 1 to 4 compared creators to inspect their full profile, sentiment, audience & rate breakdown.
+                </p>
+              </div>
+              <div className="flex items-center gap-3">
+                <span className="text-xs font-bold text-primary">
+                  Selected: {selectedDetailKeys.length} / 4
+                </span>
+                <Button
+                  variant="primary"
+                  icon={Eye}
+                  onClick={handleViewInfluencerInformation}
+                  disabled={selectedDetailKeys.length === 0}
+                  className="shadow-glow-primary text-xs py-2"
+                >
+                  View Influencer Information
+                </Button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2 border-t border-outline/10">
+              {comparedCreators.map((c) => {
+                const key = c._id || c.id || c.channelId || c.platformId;
+                const isSelected = selectedDetailKeys.includes(key);
+                const name = c.name || c.channelName || c.creatorName || 'Creator';
+                const isMaxReached = selectedDetailKeys.length >= 4 && !isSelected;
+
+                return (
+                  <div
+                    key={key}
+                    onClick={() => !isMaxReached && toggleDetailSelection(c)}
+                    className={`flex items-center gap-3 p-3 rounded-2xl border transition-all cursor-pointer select-none text-xs ${
+                      isSelected
+                        ? 'bg-primary/10 border-primary text-on-surface'
+                        : isMaxReached
+                        ? 'bg-surface-container/20 border-outline/10 text-on-surface-variant/40 cursor-not-allowed'
+                        : 'bg-surface-container-high/40 border-outline/10 text-on-surface-variant hover:border-primary/40'
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={isSelected}
+                      disabled={isMaxReached}
+                      onChange={() => {}}
+                      className="w-4 h-4 rounded border-outline/30 text-primary focus:ring-primary accent-primary shrink-0"
+                    />
+                    <Avatar src={c.avatar || c.thumbnail} name={name} size="sm" />
+                    <div className="overflow-hidden space-y-0.5">
+                      <h4 className="font-bold text-on-surface text-xs truncate">{name}</h4>
+                      <p className="text-[10px] font-mono text-on-surface-variant truncate">
+                        {c.handle || `@${c.channelId}`}
+                      </p>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
           {/* Active Comparison Cards */}
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {comparedCreators.map((creator) => {
@@ -381,6 +622,70 @@ export const CompareInfluencers = () => {
                         </p>
                       </div>
                     </div>
+
+                    {/* Comment Sentiment Analysis */}
+                    {isAnalyzingSentiment && !creator.sentimentAnalyzed && (
+                      <div className="mb-4 p-3 rounded-2xl bg-surface-container-high/40 border border-outline/10 text-xs font-mono">
+                        <div className="flex items-center gap-2 text-amber-400 text-xs font-semibold animate-pulse">
+                          <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                          <span>Analyzing comment sentiment...</span>
+                        </div>
+                      </div>
+                    )}
+
+                    {creator.sentimentAnalyzed && (
+                      <div className="mb-4 p-3 rounded-2xl bg-surface-container-high/40 border border-outline/10 text-xs font-mono">
+                        <div className="flex items-center justify-between mb-2">
+                          <span className="text-[10px] uppercase font-bold text-on-surface-variant tracking-wider">Comment Sentiment</span>
+                          {creator.sentimentError ? (
+                            <span className="text-amber-400 text-[11px] font-semibold">Unavailable</span>
+                          ) : (
+                            <div className="flex items-center gap-1.5 font-bold">
+                              <span className={
+                                creator.sentiment === 'POSITIVE' ? 'text-emerald-400' :
+                                creator.sentiment === 'NEUTRAL' ? 'text-amber-400' :
+                                'text-rose-400'
+                              }>
+                                {creator.sentiment}
+                              </span>
+                              <span className="text-on-surface-variant text-[11px]">
+                                {typeof creator.sentimentConfidence === 'number'
+                                  ? `${Math.round(creator.sentimentConfidence * 100)}%`
+                                  : ''}
+                              </span>
+                            </div>
+                          )}
+                        </div>
+
+                        {creator.sentimentError ? (
+                          <div className="text-[11px] text-on-surface-variant leading-tight space-y-1">
+                            <p className="font-semibold text-on-surface-variant">Sentiment unavailable</p>
+                            <p className="text-[10px] text-amber-400/90">{creator.sentimentError}</p>
+                          </div>
+                        ) : (
+                          <div className="grid grid-cols-3 gap-1 text-[11px] text-center pt-1 border-t border-outline/10">
+                            <div>
+                              <span className="text-on-surface-variant block text-[10px]">Positive</span>
+                              <span className="font-bold text-emerald-400">
+                                {typeof creator.positivePercentage === 'number' ? `${creator.positivePercentage.toFixed(0)}%` : 'N/A'}
+                              </span>
+                            </div>
+                            <div>
+                              <span className="text-on-surface-variant block text-[10px]">Neutral</span>
+                              <span className="font-bold text-amber-400">
+                                {typeof creator.neutralPercentage === 'number' ? `${creator.neutralPercentage.toFixed(0)}%` : 'N/A'}
+                              </span>
+                            </div>
+                            <div>
+                              <span className="text-on-surface-variant block text-[10px]">Negative</span>
+                              <span className="font-bold text-rose-400">
+                                {typeof creator.negativePercentage === 'number' ? `${creator.negativePercentage.toFixed(0)}%` : 'N/A'}
+                              </span>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </div>
 
                   <div className="pt-2 border-t border-outline/10 flex items-center justify-between">
@@ -463,13 +768,27 @@ export const CompareInfluencers = () => {
       )}
 
       {/* Add Creator Modal */}
-      <Modal isOpen={isAddModalOpen} onClose={() => setIsAddModalOpen(false)} title="Add Creator to Compare" maxWidth="max-w-2xl">
+      <Modal isOpen={isAddModalOpen} onClose={() => setIsAddModalOpen(false)} title="Add Creator to Compare (Max 4)" maxWidth="max-w-2xl">
         <div className="space-y-4">
-          <Input icon={Search} placeholder="Search available creators by name, handle, or niche..." value={modalSearch} onChange={(e) => setModalSearch(e.target.value)} />
+          <Input
+            icon={Search}
+            placeholder="Search YouTube creators (e.g. BLACKPINK, MrBeast, PewDiePie)..."
+            value={modalSearch}
+            onChange={(e) => setModalSearch(e.target.value)}
+          />
 
           <div className="max-h-80 overflow-y-auto space-y-2 pr-1">
-            {availableForModal.length === 0 ? (
-              <p className="text-xs font-mono text-on-surface-variant text-center py-6">No additional creators available to add.</p>
+            {isSearchingModal ? (
+              <div className="flex items-center justify-center py-8 text-xs font-mono text-amber-400 gap-2 animate-pulse">
+                <RefreshCw className="w-4 h-4 animate-spin" />
+                <span>Searching YouTube creators...</span>
+              </div>
+            ) : availableForModal.length === 0 ? (
+              <p className="text-xs font-mono text-on-surface-variant text-center py-6">
+                {modalSearch.trim()
+                  ? `No additional YouTube creators found for "${modalSearch}".`
+                  : 'No additional creators available to add.'}
+              </p>
             ) : (
               availableForModal.map((creator) => {
                 const key = getCreatorKey(creator);
@@ -484,14 +803,16 @@ export const CompareInfluencers = () => {
                       <Avatar src={creator.avatar || creator.thumbnail} name={creator.name || creator.channelName} size="sm" />
                       <div>
                         <h4 className="font-bold text-xs text-on-surface">{creator.name || creator.channelName}</h4>
-                        <p className="text-[10px] font-mono text-on-surface-variant">{creator.handle || creator.username}</p>
+                        <p className="text-[10px] font-mono text-on-surface-variant">
+                          {creator.handle || creator.username || `@${creator.channelId || key}`}
+                        </p>
                       </div>
                     </div>
 
                     <div className="flex items-center gap-2">
                       <Button variant="outline" size="sm" className="text-xs">
                         <Plus className="w-3.5 h-3.5 mr-1" />
-                        Select
+                        Add
                       </Button>
                     </div>
                   </div>

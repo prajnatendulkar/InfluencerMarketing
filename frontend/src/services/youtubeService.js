@@ -89,6 +89,22 @@ export const youtubeService = {
   /**
    * Get YouTube creator recommendations with Product Domain, Niche, Search, and PageToken
    */
+
+  /**
+   * Get batch sentiment for multiple YouTube creator channel IDs
+   */
+  async getBatchSentiment(channelIds = []) {
+    if (!channelIds || channelIds.length === 0) return {};
+    try {
+      const response = await api.post('/social/youtube/sentiment-batch', { channelIds });
+      const data = response.data || response;
+      return data.data || data || {};
+    } catch (error) {
+      console.warn('Batch sentiment enrichment error:', error.message);
+      return {};
+    }
+  },
+
   async getRecommendations({ productDomain = '', niche = '', search = '', query = '', pageToken = '' } = {}) {
     try {
       const response = await api.get('/social/youtube/recommendations', {

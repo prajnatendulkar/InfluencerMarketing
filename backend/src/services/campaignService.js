@@ -254,6 +254,9 @@ export const campaignService = {
         engagementRate: parseFloat(c.engagementRate) || 0,
         niche: c.niche || creatorNiche || 'General',
         productDomain: c.productDomain || productDomain || '',
+        instagramUrl: c.instagramUrl || null,
+        instagramHandle: c.instagramHandle || null,
+        businessEmail: c.businessEmail || null,
       }));
 
       // Step 4: Create Campaign Document

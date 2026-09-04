@@ -17,6 +17,7 @@ import {
   Globe,
   MapPin,
   GitCompare,
+  Eye,
 } from 'lucide-react';
 import { Input } from '../components/common/Input';
 import { Select } from '../components/common/Select';
@@ -25,6 +26,7 @@ import { Avatar } from '../components/common/Avatar';
 import { Badge } from '../components/common/Badge';
 import { MatchScorePill } from '../components/common/MatchScorePill';
 import { campaignService } from '../services/campaignService';
+import { Modal } from '../components/common/Modal';
 import { youtubeService } from '../services/youtubeService';
 import { useToast } from '../contexts/ToastContext';
 import { CREATOR_NICHES_GROUPED } from '../config/creatorNiches';
@@ -126,6 +128,9 @@ export const CampaignWizard = () => {
   const [savingCampaign, setSavingCampaign] = useState(false);
   const [step3Error, setStep3Error] = useState(null);
   const [hasFetchedStep3, setHasFetchedStep3] = useState(false);
+  const [inspectorModalOpen, setInspectorModalOpen] = useState(false);
+  const [selectedYtCreator, setSelectedYtCreator] = useState(null);
+  const enrichingIdsRef = React.useRef(new Set());
 
   const updateForm = (key, value) => {
     setFormData((prev) => ({ ...prev, [key]: value }));
@@ -251,9 +256,11 @@ export const CampaignWizard = () => {
 
       success('Campaign saved successfully!');
 
-      // CASE 2: Exactly 1 Creator Selected -> Navigate directly to /dashboard
+      // CASE 2: Exactly 1 Creator Selected -> Navigate directly to /influencers/:id
       if (selectedCount === 1) {
-        navigate('/dashboard');
+        const singleCreator = selectedCreatorsObjects[0];
+        const targetId = singleCreator?._id || singleCreator?.id || singleCreator?.channelId || selectedCreatorIds[0];
+        navigate(`/influencers/${targetId}`, { state: { creator: singleCreator } });
         return;
       }
 
@@ -629,21 +636,27 @@ export const CampaignWizard = () => {
                                     </div>
                                   </div>
                                 </div>
-                                <Button
-                                  variant={isSelected ? 'secondary' : 'outline'}
-                                  size="sm"
-                                  className="w-full text-xs font-mono mt-2"
-                                >
-                                  {isSelected ? (
-                                    <>
-                                      <Check className="w-3.5 h-3.5 mr-1 text-primary" /> Selected for Campaign
-                                    </>
-                                  ) : (
-                                    <>
-                                      <Plus className="w-3.5 h-3.5 mr-1" /> Select Creator
-                                    </>
-                                  )}
-                                </Button>
+                                <div className="flex items-center gap-2 pt-2 border-t border-outline/10 mt-2">
+                                  <Button
+                                    variant={isSelected ? 'secondary' : 'outline'}
+                                    size="sm"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      toggleCreatorSelectionForCampaign(id);
+                                    }}
+                                    className="flex-1 text-xs font-mono"
+                                  >
+                                    {isSelected ? (
+                                      <>
+                                        <Check className="w-3.5 h-3.5 mr-1 text-primary" /> Selected for Campaign
+                                      </>
+                                    ) : (
+                                      <>
+                                        <Plus className="w-3.5 h-3.5 mr-1" /> Select Creator
+                                      </>
+                                    )}
+                                  </Button>
+                                </div>
                               </div>
                             );
                           })}
@@ -685,7 +698,7 @@ export const CampaignWizard = () => {
               className="shadow-glow-primary px-8"
             >
               {selectedCreatorIds.length === 0 && 'Select Creators'}
-              {selectedCreatorIds.length === 1 && <>Continue to Dashboard <ArrowRight className="w-4 h-4 ml-1.5" /></>}
+              {selectedCreatorIds.length === 1 && <>View Creator & Sentiment <ArrowRight className="w-4 h-4 ml-1.5" /></>}
               {selectedCreatorIds.length >= 2 && <><GitCompare className="w-4 h-4 mr-1.5" /> Compare Selected Creators ({selectedCreatorIds.length})</>}
             </Button>
           )}

@@ -1,6 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { Download, TrendingUp, Award, Eye, DollarSign, ArrowLeft, AlertCircle, RefreshCw, ShieldAlert } from 'lucide-react';
+import { Download, TrendingUp, Award, Eye, DollarSign, ArrowLeft, AlertCircle, RefreshCw, ShieldAlert, Instagram, Mail, ExternalLink, Copy, Check } from 'lucide-react';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { Button } from '../components/common/Button';
@@ -22,6 +22,15 @@ export const CampaignReportSummary = () => {
   const [isError, setIsError] = useState(false);
   const [errorMessage, setErrorMessage] = useState(null);
   const [isUnauthorized, setIsUnauthorized] = useState(false);
+  const [copiedEmail, setCopiedEmail] = useState(null);
+
+  const handleCopyEmail = (email) => {
+    if (!email) return;
+    navigator.clipboard.writeText(email);
+    setCopiedEmail(email);
+    success('Business email copied to clipboard!');
+    setTimeout(() => setCopiedEmail(null), 2000);
+  };
 
   const fetchReport = async () => {
     setIsLoading(true);
@@ -270,6 +279,35 @@ export const CampaignReportSummary = () => {
         styles: { fontSize: 8.5 },
       });
 
+      y = doc.lastAutoTable.finalY + 12;
+
+      // Section 4: Creator Contact Information Table
+      doc.setFontSize(11);
+      doc.setFont('helvetica', 'bold');
+      doc.setTextColor(15, 23, 42);
+      doc.text('CREATOR CONTACT INFORMATION', 14, y);
+
+      const contactRows = (creators || []).map((c) => {
+        const instagram = c.instagramHandle || c.instagramUrl || 'Not available';
+        const dm = (c.instagramHandle || c.instagramUrl) ? 'Open Instagram DM' : 'Not available';
+        const email = c.businessEmail || 'Not available';
+        return [
+          c.name || c.creatorName || c.channelName,
+          instagram,
+          dm,
+          email
+        ];
+      });
+
+      autoTable(doc, {
+        startY: y + 4,
+        head: [['Creator Name', 'Instagram', 'Instagram DM', 'Business Email']],
+        body: contactRows.length > 0 ? contactRows : [['No creator contact information available', 'Not available', 'Not available', 'Not available']],
+        theme: 'grid',
+        headStyles: { fillColor: [79, 70, 229], textColor: 255, fontStyle: 'bold' },
+        styles: { fontSize: 8.5 },
+      });
+
       // Footer
       const totalPages = doc.internal.getNumberOfPages();
       for (let i = 1; i <= totalPages; i++) {
@@ -402,6 +440,137 @@ export const CampaignReportSummary = () => {
           searchPlaceholder="Filter selected creators..."
           itemsPerPage={5}
         />
+      </div>
+
+      {/* Creator Contact Information Section */}
+      <div className="space-y-4 pt-4 border-t border-outline/20">
+        <div>
+          <h3 className="text-base font-bold text-on-surface uppercase tracking-wider">
+            CREATOR CONTACT INFORMATION
+          </h3>
+          <p className="text-xs text-on-surface-variant font-mono mt-1">
+            Publicly available contact & social information extracted for selected creators.
+          </p>
+        </div>
+
+        {creators.length === 0 ? (
+          <div className="p-6 rounded-2xl bg-surface-container-low border border-outline/20 text-center font-mono text-xs text-on-surface-variant">
+            No creators selected for this report.
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {creators.map((c, index) => {
+              const name = c.name || c.creatorName || c.channelName || `Creator ${index + 1}`;
+              const handle = c.handle || `@${c.channelId}`;
+              const avatar = c.avatar || c.thumbnail;
+              
+              // Instagram fields
+              const instagramUrl = c.instagramUrl || (c.instagramHandle ? `https://instagram.com/${c.instagramHandle.replace('@', '')}` : null);
+              const instagramDisplay = c.instagramHandle || (c.instagramUrl ? `@${c.instagramUrl.replace(/\/$/, '').split('/').pop()}` : null);
+              
+              // Extract clean handle string without @ if available
+              const rawHandle = c.instagramHandle ? c.instagramHandle.replace('@', '').trim() : (c.instagramUrl ? c.instagramUrl.replace(/\/$/, '').split('/').pop() : null);
+              const dmUrl = rawHandle ? `https://www.instagram.com/direct/inbox/` : null;
+
+              // Business Email
+              const email = c.businessEmail || null;
+
+              return (
+                <div key={c.channelId || c._id || index} className="glass-card rounded-2xl p-5 border border-outline/20 space-y-4 flex flex-col justify-between hover:border-primary/40 transition-colors">
+                  <div className="space-y-3">
+                    {/* Header: Avatar + Creator Info */}
+                    <div className="flex items-center gap-3">
+                      <Avatar src={avatar} name={name} size="md" verified />
+                      <div className="overflow-hidden">
+                        <h4 className="font-bold text-on-surface text-sm truncate">{name}</h4>
+                        <p className="text-xs font-mono text-on-surface-variant truncate">{handle}</p>
+                      </div>
+                    </div>
+
+                    <div className="pt-2 border-t border-outline/10 space-y-3 text-xs font-mono">
+                      {/* Instagram */}
+                      <div className="space-y-1">
+                        <span className="text-[10px] uppercase font-bold text-on-surface-variant flex items-center gap-1.5">
+                          <Instagram className="w-3.5 h-3.5 text-pink-500" /> Instagram
+                        </span>
+                        {instagramDisplay && instagramUrl ? (
+                          <div className="flex items-center justify-between gap-2 pt-0.5">
+                            <span className="font-semibold text-on-surface truncate">{instagramDisplay}</span>
+                            <a
+                              href={instagramUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-pink-500/10 hover:bg-pink-500/20 text-pink-400 text-[11px] font-bold transition-colors"
+                            >
+                              <span>Open Instagram</span>
+                              <ExternalLink className="w-3 h-3" />
+                            </a>
+                          </div>
+                        ) : (
+                          <p className="text-on-surface-variant/70 italic">Not available</p>
+                        )}
+                      </div>
+
+                      {/* Instagram DM */}
+                      <div className="space-y-1">
+                        <span className="text-[10px] uppercase font-bold text-on-surface-variant flex items-center gap-1.5">
+                          <Instagram className="w-3.5 h-3.5 text-purple-400" /> Instagram DM
+                        </span>
+                        {rawHandle && dmUrl ? (
+                          <div className="flex items-center justify-between gap-2 pt-0.5">
+                            <span className="text-on-surface-variant text-[11px]">Direct Message</span>
+                            <a
+                              href={dmUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-purple-500/10 hover:bg-purple-500/20 text-purple-400 text-[11px] font-bold transition-colors"
+                            >
+                              <span>Open Instagram DM</span>
+                              <ExternalLink className="w-3 h-3" />
+                            </a>
+                          </div>
+                        ) : (
+                          <p className="text-on-surface-variant/70 italic">Not available</p>
+                        )}
+                      </div>
+
+                      {/* Business Email */}
+                      <div className="space-y-1">
+                        <span className="text-[10px] uppercase font-bold text-on-surface-variant flex items-center gap-1.5">
+                          <Mail className="w-3.5 h-3.5 text-primary" /> Business Email
+                        </span>
+                        {email ? (
+                          <div className="flex items-center justify-between gap-2 pt-0.5">
+                            <span className="font-semibold text-on-surface truncate max-w-[140px]" title={email}>{email}</span>
+                            <button
+                              type="button"
+                              onClick={() => handleCopyEmail(email)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-primary/10 hover:bg-primary/20 text-primary text-[11px] font-bold transition-colors"
+                            >
+                              {copiedEmail === email ? (
+                                <>
+                                  <Check className="w-3 h-3 text-emerald-400" />
+                                  <span className="text-emerald-400">Copied</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Copy className="w-3 h-3" />
+                                  <span>Copy Email</span>
+                                </>
+                              )}
+                            </button>
+                          </div>
+                        ) : (
+                          <p className="text-on-surface-variant/70 italic">Not available</p>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </div>
     </div>
   );

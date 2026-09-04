@@ -6,6 +6,7 @@ import {
   getVideoCommentsController,
   getChannelCommentsController,
   getRecommendationsController,
+  getBatchSentimentController,
 } from '../controllers/youtubeController.js';
 import { verifyJWT } from '../middleware/authMiddleware.js';
 
@@ -21,5 +22,6 @@ router.get('/channel/:channelId/videos', getChannelVideosController);
 router.get('/video/:videoId/comments', getVideoCommentsController);
 router.get('/channel/:channelId/comments', getChannelCommentsController);
 router.get('/recommendations', getRecommendationsController);
+router.post('/sentiment-batch', getBatchSentimentController);
 
 export default router;

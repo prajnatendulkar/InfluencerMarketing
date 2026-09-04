@@ -43,12 +43,111 @@ export const computeCreatorAuthenticity = async (channelId) => {
   return result ? result.authenticityScore : null;
 };
 
+const RESERVED_INSTAGRAM_PATHS = new Set([
+  'p', 'reels', 'stories', 'explore', 'tv', 'direct', 'accounts',
+  'developer', 'about', 'legal', 'privacy', 'terms', 'help', 'blog',
+  'jobs', 'api', 'press', 'shop', 'guides'
+]);
+
+/**
+ * Helper to parse public contact info (Instagram, Business Email) from public channel description text
+ */
+export const extractContactInfoFromDescription = (description = '', existingInstagramUrl = null) => {
+  let instagramUrl = null;
+  let instagramHandle = null;
+  let businessEmail = null;
+
+  const cleanHandle = (username) => {
+    if (!username || typeof username !== 'string') return null;
+    let raw = username.replace(/^@/, '').replace(/\/$/, '').replace(/\.+$/, '').trim();
+    if (!raw) return null;
+    if (RESERVED_INSTAGRAM_PATHS.has(raw.toLowerCase())) return null;
+    if (!/^[a-zA-Z0-9._]{1,30}$/.test(raw)) return null;
+    return raw;
+  };
+
+  // Priority 1: Existing structured Instagram URL
+  if (existingInstagramUrl && typeof existingInstagramUrl === 'string' && existingInstagramUrl.trim()) {
+    const cleaned = existingInstagramUrl.split('?')[0].split('#')[0];
+    const match = cleaned.match(/(?:https?:\/\/)?(?:www\.)?instagram\.com\/([a-zA-Z0-9._]+)/i);
+    if (match && match[1]) {
+      const validUser = cleanHandle(match[1]);
+      if (validUser) {
+        instagramHandle = `@${validUser}`;
+        instagramUrl = `https://www.instagram.com/${validUser}/`;
+      }
+    }
+  }
+
+  // Priority 2: Instagram URL found anywhere in public YouTube description
+  if (!instagramUrl && description && typeof description === 'string') {
+    const urlMatches = description.matchAll(/(?:https?:\/\/)?(?:www\.)?instagram\.com\/([a-zA-Z0-9._]+)/gi);
+    for (const match of urlMatches) {
+      if (match && match[1]) {
+        const validUser = cleanHandle(match[1]);
+        if (validUser) {
+          instagramHandle = `@${validUser}`;
+          instagramUrl = `https://www.instagram.com/${validUser}/`;
+          break;
+        }
+      }
+    }
+  }
+
+  // Priority 3: Explicit Instagram text/handle in description (e.g. "Instagram: @user", "IG - @user", "Instagram @user")
+  if (!instagramUrl && description && typeof description === 'string') {
+    const textMatches = description.matchAll(/(?:instagram|ig|insta|follow\s+(?:me\s+)?on\s+(?:instagram|ig|insta))\s*[:\-\s]\s*@?([a-zA-Z0-9._]{1,30})\b/gi);
+    for (const match of textMatches) {
+      if (match && match[1]) {
+        const validUser = cleanHandle(match[1]);
+        if (validUser) {
+          instagramHandle = `@${validUser}`;
+          instagramUrl = `https://www.instagram.com/${validUser}/`;
+          break;
+        }
+      }
+    }
+  }
+
+  // Priority 4: Business Email extraction from public text
+  if (description && typeof description === 'string') {
+    const emailMatches = description.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/gi);
+    if (emailMatches && emailMatches.length > 0) {
+      const ignoredDomains = ['youtube.com', 'google.com'];
+      for (const email of emailMatches) {
+        const lower = email.toLowerCase();
+        if (
+          !ignoredDomains.some((domain) => lower.endsWith(domain)) &&
+          !lower.startsWith('support@') &&
+          !lower.startsWith('copyright@') &&
+          !lower.startsWith('no-reply@') &&
+          !lower.startsWith('noreply@') &&
+          !lower.startsWith('info@youtube')
+        ) {
+          businessEmail = email;
+          break;
+        }
+      }
+    }
+  }
+
+  const instagramDmUrl = instagramHandle ? 'https://www.instagram.com/direct/inbox/' : null;
+
+  return {
+    instagramUrl,
+    instagramHandle,
+    instagramDmUrl,
+    businessEmail,
+  };
+};
+
 /**
  * Format raw creator object into normalized Recommendation response schema
  */
 const normalizeCreatorResponse = (creator, productDomain = '', niche = '') => {
   const classification = youtubeNicheService.classifyCreator(creator, productDomain, niche);
   const creatorRegion = countryToRegion(creator.country);
+  const contacts = extractContactInfoFromDescription(creator.description || '');
 
   return {
     platform: 'YouTube',
@@ -85,6 +184,9 @@ const normalizeCreatorResponse = (creator, productDomain = '', niche = '') => {
     creatorLocation: creatorRegion,
     description: creator.description || '',
     recentVideos: creator.recentVideos || [],
+    instagramUrl: creator.instagramUrl || contacts.instagramUrl || null,
+    instagramHandle: creator.instagramHandle || contacts.instagramHandle || null,
+    businessEmail: creator.businessEmail || contacts.businessEmail || null,
     dataSource: 'youtube_api',
   };
 };
@@ -109,6 +211,8 @@ export const saveCreatorToMongoDB = async (normalizedCreator) => {
     const numericEngRate = typeof normalizedCreator.engagementRate === 'number'
       ? normalizedCreator.engagementRate
       : (parseFloat(normalizedCreator.engagementRate) || 0);
+
+    const existingDoc = await Influencer.findOne(filter).lean();
 
     const updateDoc = {
       name: normalizedCreator.channelName,
@@ -143,6 +247,9 @@ export const saveCreatorToMongoDB = async (normalizedCreator) => {
       productDomain: normalizedCreator.productDomain,
       niche: normalizedCreator.niche,
       nicheConfidence: normalizedCreator.nicheConfidence,
+      instagramUrl: normalizedCreator.instagramUrl || existingDoc?.instagramUrl || null,
+      instagramHandle: normalizedCreator.instagramHandle || existingDoc?.instagramHandle || null,
+      businessEmail: normalizedCreator.businessEmail || existingDoc?.businessEmail || null,
       matchedKeywords: normalizedCreator.matchedKeywords,
       dataSource: 'youtube_api',
       comparisonStatus: 'compared',
@@ -305,37 +412,26 @@ export const getRecommendationsController = async (req, res, next) => {
 
     let creators = rawCreators.map((raw) => normalizeCreatorResponse(raw, domainFilter, nicheFilter));
 
-    // --- CALL PYTHON AI FOR EACH CREATOR TO GET PREDICTED ENGAGEMENT RATE & SENTIMENT ---
-    for (let creator of creators) {
-      try {
-        const rateResponse = await predictEngagementRate({
-          likes: creator.averageLikes || 0,
-          views: creator.averageViews || 0,
-          subscribers: creator.subscribers || 0,
-          comments: creator.averageComments || 0,
-        });
-        creator.engagementRate = typeof rateResponse?.engagement_rate === 'number' ? rateResponse.engagement_rate : 0;
-      } catch (err) {
-        console.error('[AI Engagement Rate] Axios error:', err.message);
-        creator.engagementRate = 0;
-      }
-
-      if (creator.authenticityScore === null || creator.sentiment === null) {
+    // --- OPTIMIZED PARALLEL AI ENRICHMENT ---
+    // 1. Predict engagement rate in parallel for all creators
+    await Promise.all(
+      creators.map(async (creator) => {
         try {
-          const sentData = await computeCreatorSentimentAndAuthenticity(creator.channelId);
-          if (sentData) {
-            creator.authenticityScore = sentData.authenticityScore;
-            creator.sentiment = sentData.sentiment;
-            creator.sentimentConfidence = sentData.sentimentConfidence;
-            creator.positivePercentage = sentData.positivePercentage;
-            creator.neutralPercentage = sentData.neutralPercentage;
-            creator.negativePercentage = sentData.negativePercentage;
-          }
-        } catch (sentErr) {
-          console.warn(`[YouTube Controller] Sentiment fetch warning for ${creator.channelId}:`, sentErr.message);
+          const rateResponse = await predictEngagementRate({
+            likes: creator.averageLikes || 0,
+            views: creator.averageViews || 0,
+            subscribers: creator.subscribers || 0,
+            comments: creator.averageComments || 0,
+          });
+          creator.engagementRate = typeof rateResponse?.engagement_rate === 'number' ? rateResponse.engagement_rate : 0;
+        } catch (err) {
+          creator.engagementRate = 0;
         }
-      }
-    }
+      })
+    );
+
+    // 2. Sentiment analysis is now executed strictly on-demand on the Comparison page.
+
 
     if (domainFilter) {
       const lowerDomain = domainFilter.toLowerCase();
@@ -388,6 +484,43 @@ export const getRecommendationsController = async (req, res, next) => {
         'YouTube creator recommendations ranked by AI successfully'
       )
     );
+  } catch (error) {
+    next(error);
+  }
+};
+/**
+ * POST /api/v1/social/youtube/sentiment-batch
+ * Process comment sentiment and authenticity for a list of channel IDs in bounded parallel batches of 6
+ */
+export const getBatchSentimentController = async (req, res, next) => {
+  try {
+    const { channelIds } = req.body;
+    if (!Array.isArray(channelIds) || channelIds.length === 0) {
+      return res.status(200).json(new ApiResponse(200, {}, 'No channel IDs provided'));
+    }
+
+    const results = {};
+    const CHUNK_SIZE = 6;
+
+    for (let i = 0; i < channelIds.length; i += CHUNK_SIZE) {
+      const chunk = channelIds.slice(i, i + CHUNK_SIZE);
+      await Promise.all(
+        chunk.map(async (channelId) => {
+          try {
+            const sentData = await computeCreatorSentimentAndAuthenticity(channelId);
+            if (sentData) {
+              results[channelId] = sentData;
+            } else {
+              results[channelId] = { commentsDisabled: true };
+            }
+          } catch (err) {
+            results[channelId] = { commentsDisabled: true };
+          }
+        })
+      );
+    }
+
+    res.status(200).json(new ApiResponse(200, results, 'Batch sentiment analysis completed'));
   } catch (error) {
     next(error);
   }

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import {
   Search,
@@ -112,24 +112,61 @@ export const InfluencerRecommendations = () => {
   const [validationError, setValidationError] = useState(null);
   const [nextPageToken, setNextPageToken] = useState(null);
 
-  const [inspectorModalOpen, setInspectorModalOpen] = useState(false);
-  const [selectedYtCreator, setSelectedYtCreator] = useState(null);
-  const [inspectorTab, setInspectorTab] = useState('videos');
-  const [ytVideos, setYtVideos] = useState([]);
-  const [ytComments, setYtComments] = useState([]);
-  const [commentsNextPageToken, setCommentsNextPageToken] = useState(null);
-  const [commentsDisabled, setCommentsDisabled] = useState(false);
-  const [commentsMessage, setCommentsMessage] = useState('');
-  const [inspectorLoading, setInspectorLoading] = useState(false);
-
   const handleProductDomainChange = (e) => {
     const newDomain = e.target.value;
     setProductDomain(newDomain);
     setValidationError(null);
   };
 
+
+  const enrichMissingSentiments = async (creatorsList) => {
+    if (!creatorsList || creatorsList.length === 0) return;
+
+    const missingIds = creatorsList
+      .map((c) => c.channelId || c.id)
+      .filter((id) => id && !enrichingIdsRef.current.has(id));
+
+    if (missingIds.length === 0) return;
+
+    missingIds.forEach((id) => enrichingIdsRef.current.add(id));
+
+    const BATCH_SIZE = 6;
+    for (let i = 0; i < missingIds.length; i += BATCH_SIZE) {
+      const batchIds = missingIds.slice(i, i + BATCH_SIZE);
+      try {
+        const sentimentMap = await youtubeService.getBatchSentiment(batchIds);
+        if (sentimentMap && Object.keys(sentimentMap).length > 0) {
+          setYoutubeCreators((prevCreators) =>
+            prevCreators.map((creator) => {
+              const id = creator.channelId || creator.id;
+              if (sentimentMap[id]) {
+                const s = sentimentMap[id];
+                if (s.commentsDisabled) {
+                  return { ...creator, commentsDisabled: true };
+                }
+                return {
+                  ...creator,
+                  authenticityScore: s.authenticityScore ?? creator.authenticityScore,
+                  sentiment: s.sentiment ?? creator.sentiment,
+                  sentimentConfidence: s.sentimentConfidence ?? creator.sentimentConfidence,
+                  positivePercentage: s.positivePercentage ?? creator.positivePercentage,
+                  neutralPercentage: s.neutralPercentage ?? creator.neutralPercentage,
+                  negativePercentage: s.negativePercentage ?? creator.negativePercentage,
+                };
+              }
+              return creator;
+            })
+          );
+        }
+      } catch (err) {
+        console.warn('Error enriching batch sentiment:', err);
+      }
+    }
+  };
+
   const handleApplyFilters = async (e) => {
     if (e) e.preventDefault();
+    if (loading) return;
     setValidationError(null);
     setApiError(null);
 
@@ -155,6 +192,7 @@ export const InfluencerRecommendations = () => {
 
         setYoutubeCreators(res.creators || []);
         setNextPageToken(res.nextPageToken || null);
+
       } else {
         setYoutubeCreators([]);
         setNextPageToken(null);
@@ -189,6 +227,7 @@ export const InfluencerRecommendations = () => {
       const newCreators = res.creators || [];
       setYoutubeCreators((prev) => [...prev, ...newCreators]);
       setNextPageToken(res.nextPageToken || null);
+
     } catch (err) {
       toastError('Could not load more creators. Please try again.');
     } finally {
@@ -210,81 +249,52 @@ export const InfluencerRecommendations = () => {
 
   const toggleSelect = async (creator) => {
     const creatorId = creator._id || creator.id || creator.channelId;
-    const isCurrentlySelected = selectedIds.includes(creatorId);
-
+    const isCurrentlySelected = selectedIds.includes(creatorId) || selectedIds.includes(creator.channelId);
     if (isCurrentlySelected) {
-      setSelectedIds((prev) => prev.filter((i) => i !== creatorId));
+      setSelectedIds((prev) => prev.filter((i) => i !== creatorId && i !== creator.channelId));
       try {
         if (creator._id || creator.id) {
           await influencerService.removeFromCompare(creator._id || creator.id);
         }
       } catch (e) { }
     } else {
+      if (selectedIds.length >= 4) {
+        toastWarning('Maximum 4 creators can be selected for comparison.');
+        return;
+      }
       try {
         const savedDoc = await influencerService.addToCompare(creator);
         const savedId = savedDoc._id ? savedDoc._id.toString() : (savedDoc.id || creatorId);
         setSelectedIds((prev) => (prev.includes(savedId) ? prev : [...prev, savedId]));
-        success(`Added ${creator.channelName || creator.name} to comparison list!`);
+        success(`Added ${creator.channelName || creator.name} to selection list!`);
       } catch (err) {
-        toastError(err.message || 'Could not save creator to compare list');
+        setSelectedIds((prev) => (prev.includes(creatorId) ? prev : [...prev, creatorId]));
+        success(`Added ${creator.channelName || creator.name} to selection list!`);
       }
     }
   };
 
   const handleCompareClick = () => {
-    if (selectedIds.length < 2) {
-      toastError('Select at least 2 creators to compare metrics');
+    if (selectedIds.length === 0) return;
+
+    if (selectedIds.length === 1) {
+      const selectedId = selectedIds[0];
+      const selectedCreator = creators.find((c) => {
+        const cId = (c._id ? c._id.toString() : null) || c.id || c.channelId || c.platformId;
+        return cId === selectedId || c.channelId === selectedId;
+      }) || creators[0];
+
+      const targetId = selectedCreator?._id || selectedCreator?.id || selectedCreator?.channelId || selectedId;
+      navigate(`/influencers/${targetId}`, { state: { creator: selectedCreator } });
       return;
     }
-    navigate('/compare', { state: { ids: selectedIds } });
-  };
 
-  const openInspector = async (creator) => {
-    setSelectedYtCreator(creator);
-    setInspectorModalOpen(true);
-    setInspectorTab('videos');
-    setYtVideos(creator.recentVideos || []);
-    setYtComments([]);
-    setCommentsDisabled(false);
-    setCommentsMessage('');
-    setInspectorLoading(true);
+    const selectedCreators = creators.filter((c) => {
+      const cId = (c._id ? c._id.toString() : null) || c.id || c.channelId || c.platformId;
+      return selectedIds.includes(cId) || selectedIds.includes(c.channelId);
+    });
 
-    try {
-      const vids = await youtubeService.getChannelVideos(creator.channelId, 10);
-      setYtVideos(vids || []);
-    } catch (err) {
-      console.warn('Could not fetch channel videos:', err);
-    } finally {
-      setInspectorLoading(false);
-    }
-  };
-
-  const loadChannelComments = async (pageTokenParam = null) => {
-    if (!selectedYtCreator) return;
-    setInspectorLoading(true);
-    setCommentsDisabled(false);
-    setCommentsMessage('');
-
-    try {
-      const res = await youtubeService.getChannelComments(selectedYtCreator.channelId, pageTokenParam, 15);
-      if (res.commentsDisabled) {
-        setCommentsDisabled(true);
-        setCommentsMessage(res.message || 'Comments are disabled.');
-        setYtComments([]);
-      } else {
-        setYtComments(pageTokenParam ? [...ytComments, ...(res.comments || [])] : res.comments || []);
-        setCommentsNextPageToken(res.nextPageToken || null);
-        if (!res.comments || res.comments.length === 0) {
-          setCommentsMessage('No public comments available.');
-        }
-      }
-    } catch (err) {
-      console.warn('Could not fetch comments:', err);
-      setCommentsDisabled(true);
-      setCommentsMessage('Comments are unavailable.');
-    } finally {
-      setInspectorLoading(false);
-    }
+    navigate('/compare', { state: { ids: selectedIds, comparedCreators: selectedCreators } });
   };
 
   const formatNumber = (num) => {
@@ -307,29 +317,20 @@ export const InfluencerRecommendations = () => {
             Discover real YouTube creators ranked by AI Engagement Tiers.
           </p>
         </div>
-        {selectedIds.length > 0 && (
+        {selectedIds.length === 1 && (
+          <Button variant="secondary" onClick={handleCompareClick} className="shadow-lg">
+            <Sparkles className="w-4 h-4 mr-2" />
+            View Creator & Sentiment
+          </Button>
+        )}
+
+        {selectedIds.length >= 2 && (
           <Button variant="secondary" onClick={handleCompareClick} className="shadow-lg">
             <GitCompare className="w-4 h-4 mr-2" />
             Compare {selectedIds.length} Selected
           </Button>
         )}
-        {/* Inspector Modal */}
-        <Modal
-          isOpen={inspectorModalOpen}
-          onClose={() => setInspectorModalOpen(false)}
-          title={selectedYtCreator?.channelName || 'Inspector'}
-          className="max-w-3xl"
-        >
-          <div className="space-y-4">
-            <p className="font-bold">
-              AI Engagement Tier: {selectedYtCreator?.aiEngagementTier || 'N/A'}
-            </p>
-            <p className="font-bold">
-              Confidence: {selectedYtCreator?.aiConfidence ? `${Math.round(selectedYtCreator.aiConfidence * 100)}%` : 'N/A'}
-            </p>
-            {/* Additional inspector content such as videos and comments can be added here */}
-          </div>
-        </Modal>
+
       </div>
 
       {validationError && (
@@ -456,60 +457,12 @@ export const InfluencerRecommendations = () => {
                               </div>
                             </div>
 
-                            {/* Comment Sentiment */}
-                            <div className="mb-4 p-3 rounded-2xl bg-surface-container-high/40 border border-outline/10 text-xs font-mono">
-                              <div className="flex items-center justify-between mb-2">
-                                <span className="text-[10px] uppercase font-bold text-on-surface-variant tracking-wider">Comment Sentiment</span>
-                                {creator.sentiment ? (
-                                  <div className="flex items-center gap-1.5 font-bold">
-                                    <span className={
-                                      creator.sentiment === 'POSITIVE' ? 'text-emerald-400' :
-                                      creator.sentiment === 'NEUTRAL' ? 'text-amber-400' :
-                                      'text-rose-400'
-                                    }>
-                                      {creator.sentiment}
-                                    </span>
-                                    <span className="text-on-surface-variant text-[11px]">
-                                      {typeof creator.sentimentConfidence === 'number'
-                                        ? `${Math.round(creator.sentimentConfidence * 100)}%`
-                                        : ''}
-                                    </span>
-                                  </div>
-                                ) : (
-                                  <span className="text-on-surface-variant text-[11px] font-semibold">Unavailable</span>
-                                )}
-                              </div>
-
-                              <div className="grid grid-cols-3 gap-1 text-[11px]">
-                                <div>
-                                  <span className="text-on-surface-variant block text-[10px]">Positive</span>
-                                  <span className="font-bold text-emerald-400">
-                                    {typeof creator.positivePercentage === 'number' ? `${creator.positivePercentage.toFixed(0)}%` : 'N/A'}
-                                  </span>
-                                </div>
-                                <div>
-                                  <span className="text-on-surface-variant block text-[10px]">Neutral</span>
-                                  <span className="font-bold text-amber-400">
-                                    {typeof creator.neutralPercentage === 'number' ? `${creator.neutralPercentage.toFixed(0)}%` : 'N/A'}
-                                  </span>
-                                </div>
-                                <div>
-                                  <span className="text-on-surface-variant block text-[10px]">Negative</span>
-                                  <span className="font-bold text-rose-400">
-                                    {typeof creator.negativePercentage === 'number' ? `${creator.negativePercentage.toFixed(0)}%` : 'N/A'}
-                                  </span>
-                                </div>
-                              </div>
-                            </div>
                           </div>
 
                           <div className="flex items-center gap-2 pt-2 border-t border-outline/10">
-                            <Button variant={isSelected ? 'secondary' : 'outline'} size="sm" onClick={() => toggleSelect(creator)} className="flex-1">
+                            <Button variant={isSelected ? 'secondary' : 'outline'} size="sm" onClick={() => toggleSelect(creator)} className="w-full">
                               {isSelected ? <Check className="w-4 h-4 mr-1" /> : <Plus className="w-4 h-4 mr-1" />}
-                              {isSelected ? 'Selected' : 'Compare'}
-                            </Button>
-                            <Button variant="ghost" size="sm" onClick={() => openInspector(creator)}>
-                              <Eye className="w-4 h-4 mr-1" /> Inspect
+                              {isSelected ? 'Selected' : 'Select Creator'}
                             </Button>
                           </div>
                         </div>

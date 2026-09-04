@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { useParams, Link } from 'react-router-dom';
+import { useParams, Link, useLocation } from 'react-router-dom';
 import {
   Sparkles,
   MapPin,
@@ -10,6 +10,12 @@ import {
   Plus,
   GitCompare,
   ArrowLeft,
+  RefreshCw,
+  Instagram,
+  Mail,
+  ExternalLink,
+  Copy,
+  Check,
 } from 'lucide-react';
 import { Button } from '../components/common/Button';
 import { MatchScorePill } from '../components/common/MatchScorePill';
@@ -17,22 +23,78 @@ import { Avatar } from '../components/common/Avatar';
 import { Badge } from '../components/common/Badge';
 import { Card } from '../components/common/Card';
 import { influencerService } from '../services/influencerService';
+import { youtubeService } from '../services/youtubeService';
 import { useToast } from '../contexts/ToastContext';
 
-export const InfluencerDetails = () => {
-  const { id } = useParams();
-  const { success } = useToast();
-  const [creator, setCreator] = useState(null);
+const SingleCreatorDetailSection = ({ creator, success }) => {
+  const [sentimentData, setSentimentData] = useState(null);
+  const [isAnalyzingSentiment, setIsAnalyzingSentiment] = useState(false);
+  const [copiedEmail, setCopiedEmail] = useState(null);
+
+  const handleCopyEmail = (email) => {
+    if (!email) return;
+    navigator.clipboard.writeText(email);
+    setCopiedEmail(email);
+    setTimeout(() => setCopiedEmail(null), 2000);
+  };
 
   useEffect(() => {
-    const fetchCreator = async () => {
-      const data = await influencerService.getInfluencerById(id || 'inf_01');
-      setCreator(data);
-    };
-    fetchCreator();
-  }, [id]);
+    if (!creator) return;
 
-  if (!creator) return <div className="p-8 font-mono text-center text-on-surface-variant">Loading neural creator profile...</div>;
+    // Check existing sentiment on creator object first
+    if (creator.sentiment) {
+      setSentimentData({
+        sentiment: creator.sentiment,
+        sentimentConfidence: creator.sentimentConfidence,
+        positivePercentage: creator.positivePercentage,
+        neutralPercentage: creator.neutralPercentage,
+        negativePercentage: creator.negativePercentage,
+        authenticityScore: creator.authenticityScore,
+      });
+      return;
+    }
+
+    const channelId = creator.channelId || creator.platformId || creator.id || creator._id;
+    if (!channelId || typeof channelId !== 'string' || channelId.startsWith('inf_') || channelId.startsWith('ai_')) {
+      setSentimentData({
+        commentsDisabled: true,
+        error: 'Sentiment unavailable: No YouTube comments available for analysis.',
+      });
+      return;
+    }
+
+    const runSentiment = async () => {
+      setIsAnalyzingSentiment(true);
+      try {
+        const res = await youtubeService.getBatchSentiment([channelId]);
+        const sent = res[channelId];
+        if (sent && !sent.commentsDisabled && sent.sentiment) {
+          setSentimentData({
+            sentiment: sent.sentiment,
+            sentimentConfidence: sent.confidence ?? sent.sentimentConfidence,
+            positivePercentage: sent.positive_percentage ?? sent.positivePercentage,
+            neutralPercentage: sent.neutral_percentage ?? sent.neutralPercentage,
+            negativePercentage: sent.negative_percentage ?? sent.negativePercentage,
+            authenticityScore: sent.authenticity_score ?? sent.authenticityScore ?? creator.authenticityScore,
+          });
+        } else {
+          setSentimentData({
+            commentsDisabled: true,
+            error: 'Sentiment unavailable: No YouTube comments available for analysis.',
+          });
+        }
+      } catch (err) {
+        setSentimentData({
+          commentsDisabled: true,
+          error: 'Sentiment unavailable: No YouTube comments available for analysis.',
+        });
+      } finally {
+        setIsAnalyzingSentiment(false);
+      }
+    };
+
+    runSentiment();
+  }, [creator]);
 
   const ageData = creator.demographics?.age && creator.demographics.age.length > 0 
     ? creator.demographics.age 
@@ -51,31 +113,24 @@ export const InfluencerDetails = () => {
     : ['United States', 'United Kingdom', 'Canada', 'India'];
 
   return (
-    <div className="space-y-8">
-      {/* Top Navigation Back Button */}
-      <div>
-        <Link to="/recommendations" className="inline-flex items-center gap-2 text-xs font-mono text-on-surface-variant hover:text-primary transition-colors">
-          <ArrowLeft className="w-4 h-4" /> Back to Creator Recommendations
-        </Link>
-      </div>
-
+    <div className="space-y-6 pb-8 border-b border-outline/20 last:border-b-0">
       {/* Profile Header Banner */}
       <div className="glass-card rounded-3xl p-6 sm:p-8 border border-outline/20 relative overflow-hidden">
         <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
           <div className="flex items-center gap-5">
-            <Avatar src={creator.avatar} name={creator.name} size="xl" verified={creator.verified} />
+            <Avatar src={creator.avatar || creator.thumbnail} name={creator.name || creator.channelName} size="xl" verified={creator.verified} />
             <div className="space-y-1">
               <div className="flex items-center gap-3">
-                <h1 className="text-2xl sm:text-3xl font-bold text-on-surface">{creator.name}</h1>
+                <h1 className="text-2xl sm:text-3xl font-bold text-on-surface">{creator.name || creator.channelName}</h1>
                 <MatchScorePill score={creator.matchScore || 92} size="md" />
               </div>
-              <p className="text-sm font-mono text-on-surface-variant">{creator.handle} • {creator.niche}</p>
+              <p className="text-sm font-mono text-on-surface-variant">{creator.handle || `@${creator.channelId}`} • {creator.niche || 'YouTube Creator'}</p>
               <div className="flex items-center gap-4 text-xs font-mono text-on-surface-variant pt-1">
-                <span className="flex items-center gap-1"><MapPin className="w-3.5 h-3.5 text-secondary" /> {creator.location || 'Global'}</span>
+                <span className="flex items-center gap-1"><MapPin className="w-3.5 h-3.5 text-secondary" /> {creator.location || creator.country || 'Global'}</span>
                 <span className="flex items-center gap-1">
                   <ShieldCheck className="w-3.5 h-3.5 text-tertiary" />
-                  {typeof creator.authenticityScore === 'number'
-                    ? `${creator.authenticityScore.toFixed(1)}%`
+                  {typeof (sentimentData?.authenticityScore ?? creator.authenticityScore) === 'number'
+                    ? `${(sentimentData?.authenticityScore ?? creator.authenticityScore).toFixed(1)}%`
                     : (creator.authenticityScore || 'N/A')} Authenticity
                 </span>
               </div>
@@ -83,16 +138,84 @@ export const InfluencerDetails = () => {
           </div>
 
           <div className="flex items-center gap-3 w-full md:w-auto">
-            <Link to="/compare" state={{ ids: [creator._id || creator.id] }}>
+            <Link to="/compare" state={{ ids: [creator._id || creator.id || creator.channelId], comparedCreators: [creator] }}>
               <Button variant="secondary" icon={GitCompare}>
                 Compare
               </Button>
             </Link>
-            <Button variant="primary" icon={Plus} onClick={() => success(`Invited ${creator.name} to campaign!`)}>
+            <Button variant="primary" icon={Plus} onClick={() => success(`Invited ${creator.name || creator.channelName} to campaign!`)}>
               Invite to Campaign
             </Button>
           </div>
         </div>
+      </div>
+
+      {/* Comment Sentiment Analysis Section */}
+      <div className="glass-card rounded-3xl p-6 border border-outline/20 space-y-4 font-mono">
+        <div className="flex items-center justify-between border-b border-outline/10 pb-4">
+          <div className="flex items-center gap-2">
+            <Sparkles className="w-5 h-5 text-primary" />
+            <h3 className="text-sm uppercase font-bold text-on-surface tracking-wider">
+              Comment Sentiment Analysis
+            </h3>
+          </div>
+
+          {isAnalyzingSentiment ? (
+            <div className="flex items-center gap-2 text-amber-400 text-xs font-semibold animate-pulse">
+              <RefreshCw className="w-4 h-4 animate-spin" />
+              <span>Analyzing YouTube comments...</span>
+            </div>
+          ) : sentimentData?.sentiment ? (
+            <div className="flex items-center gap-2 font-bold text-sm sm:text-base">
+              <span className="text-on-surface-variant text-xs font-mono">Overall Sentiment:</span>
+              <span className={
+                sentimentData.sentiment === 'POSITIVE' ? 'text-emerald-400' :
+                sentimentData.sentiment === 'NEUTRAL' ? 'text-amber-400' :
+                'text-rose-400'
+              }>
+                {sentimentData.sentiment}
+              </span>
+              <span className="text-on-surface-variant text-xs ml-1 font-mono">
+                {typeof sentimentData.sentimentConfidence === 'number'
+                  ? `(Confidence: ${Math.round(sentimentData.sentimentConfidence * 100)}%)`
+                  : ''}
+              </span>
+            </div>
+          ) : (
+            <span className="text-xs font-semibold text-amber-400 font-mono">Unavailable</span>
+          )}
+        </div>
+
+        {isAnalyzingSentiment ? (
+          <div className="py-6 text-center text-xs text-on-surface-variant animate-pulse">
+            Fetching recent YouTube video comments & running DistilBERT sentiment neural inference...
+          </div>
+        ) : sentimentData?.sentiment ? (
+          <div className="grid grid-cols-3 gap-4 text-center pt-2">
+            <div className="p-4 rounded-2xl bg-surface-container-high/40 border border-outline/10">
+              <span className="text-[10px] sm:text-xs text-on-surface-variant uppercase block font-semibold mb-1">Positive</span>
+              <span className="font-bold text-emerald-400 text-lg sm:text-2xl">
+                {typeof sentimentData.positivePercentage === 'number' ? `${sentimentData.positivePercentage.toFixed(1)}%` : 'N/A'}
+              </span>
+            </div>
+            <div className="p-4 rounded-2xl bg-surface-container-high/40 border border-outline/10">
+              <span className="text-[10px] sm:text-xs text-on-surface-variant uppercase block font-semibold mb-1">Neutral</span>
+              <span className="font-bold text-amber-400 text-lg sm:text-2xl">
+                {typeof sentimentData.neutralPercentage === 'number' ? `${sentimentData.neutralPercentage.toFixed(1)}%` : 'N/A'}
+              </span>
+            </div>
+            <div className="p-4 rounded-2xl bg-surface-container-high/40 border border-outline/10">
+              <span className="text-[10px] sm:text-xs text-on-surface-variant uppercase block font-semibold mb-1">Negative</span>
+              <span className="font-bold text-rose-400 text-lg sm:text-2xl">
+                {typeof sentimentData.negativePercentage === 'number' ? `${sentimentData.negativePercentage.toFixed(1)}%` : 'N/A'}
+              </span>
+            </div>
+          </div>
+        ) : (
+          <div className="p-4 rounded-2xl bg-surface-container-high/40 border border-outline/10 text-xs text-amber-400/90 font-mono">
+            {sentimentData?.error || 'Sentiment unavailable: No YouTube comments available for analysis.'}
+          </div>
+        )}
       </div>
 
       {/* Core Performance Stats Grid */}
@@ -114,8 +237,8 @@ export const InfluencerDetails = () => {
         <Card className="text-center">
           <span className="text-[10px] font-mono uppercase text-on-surface-variant">Authenticity Index</span>
           <div className="text-2xl font-bold font-mono text-primary mt-1">
-            {typeof creator.authenticityScore === 'number'
-              ? `${creator.authenticityScore.toFixed(1)}%`
+            {typeof (sentimentData?.authenticityScore ?? creator.authenticityScore) === 'number'
+              ? `${(sentimentData?.authenticityScore ?? creator.authenticityScore).toFixed(1)}%`
               : (creator.authenticityScore || 'N/A')}
           </div>
         </Card>
@@ -195,31 +318,117 @@ export const InfluencerDetails = () => {
           </div>
         </div>
       </div>
+    </div>
+  );
+};
 
-      {/* Top Performing Content Gallery */}
-      {creator.topPosts && creator.topPosts.length > 0 && (
-        <div className="space-y-4">
-          <h3 className="text-base font-bold text-on-surface">Top Performing Content Posts</h3>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
-            {creator.topPosts.map((post) => (
-              <div key={post.id} className="glass-card rounded-2xl overflow-hidden border border-outline/20">
-                <img src={post.image} alt="Post content" className="w-full h-48 object-cover" />
-                <div className="p-4 flex items-center justify-between font-mono text-xs">
-                  <div className="flex items-center gap-1.5 text-on-surface">
-                    <Heart className="w-4 h-4 text-error fill-error" /> {post.likes}
-                  </div>
-                  <div className="flex items-center gap-1.5 text-on-surface">
-                    <MessageCircle className="w-4 h-4 text-secondary" /> {post.comments}
-                  </div>
-                  <div className="text-tertiary font-bold">
-                    {post.engagement}
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
+export const InfluencerDetails = () => {
+  const { id } = useParams();
+  const location = useLocation();
+  const { success } = useToast();
+  const [creatorsList, setCreatorsList] = useState([]);
+  const [loading, setLoading] = useState(true);
+
+  const fromCompare = location.state?.fromCompare;
+  const comparedCreatorsState = location.state?.comparedCreators;
+  const activeCampaignState = location.state?.activeCampaign;
+
+  useEffect(() => {
+    const fetchCreatorsData = async () => {
+      setLoading(true);
+      if (location.state?.creators && Array.isArray(location.state.creators) && location.state.creators.length > 0) {
+        setCreatorsList(location.state.creators);
+        setLoading(false);
+        return;
+      }
+
+      if (location.state?.creator) {
+        setCreatorsList([location.state.creator]);
+        setLoading(false);
+        return;
+      }
+
+      if (id) {
+        try {
+          let data = await influencerService.getInfluencerById(id);
+          if (!data) {
+            data = await youtubeService.getChannelDetails(id);
+          }
+          setCreatorsList(data ? [data] : []);
+        } catch (err) {
+          setCreatorsList([]);
+        }
+      }
+      setLoading(false);
+    };
+
+    fetchCreatorsData();
+  }, [id, location.state]);
+
+  if (loading) {
+    return <div className="p-8 font-mono text-center text-on-surface-variant">Loading detailed creator information...</div>;
+  }
+
+  if (creatorsList.length === 0) {
+    return (
+      <div className="space-y-6">
+        <Link to="/recommendations" className="inline-flex items-center gap-2 text-xs font-mono text-on-surface-variant hover:text-primary transition-colors">
+          <ArrowLeft className="w-4 h-4" /> Back to Creator Recommendations
+        </Link>
+        <div className="p-8 font-mono text-center text-on-surface-variant bg-surface-container/40 rounded-3xl border border-outline/20">
+          Creator profile information is currently unavailable.
         </div>
-      )}
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-8">
+      {/* Top Navigation Back Button */}
+      <div className="flex items-center justify-between">
+        {fromCompare ? (
+          <Link
+            to="/compare"
+            state={{
+              comparedCreators: comparedCreatorsState,
+              campaignId: activeCampaignState?._id,
+            }}
+            className="inline-flex items-center gap-2 text-xs font-mono text-on-surface-variant hover:text-primary transition-colors"
+          >
+            <ArrowLeft className="w-4 h-4" /> Back to Creator Comparison
+          </Link>
+        ) : (
+          <Link
+            to="/recommendations"
+            className="inline-flex items-center gap-2 text-xs font-mono text-on-surface-variant hover:text-primary transition-colors"
+          >
+            <ArrowLeft className="w-4 h-4" /> Back to Creator Recommendations
+          </Link>
+        )}
+
+        {creatorsList.length > 1 && (
+          <span className="text-xs font-mono font-bold text-primary">
+            INFLUENCER DETAILED INFORMATION ({creatorsList.length} Selected)
+          </span>
+        )}
+      </div>
+
+      {/* Render Profile Section for each selected creator */}
+      <div className="space-y-12">
+        {creatorsList.map((creator, idx) => (
+          <div key={creator._id || creator.id || creator.channelId || idx} className="space-y-4">
+            {creatorsList.length > 1 && (
+              <div className="flex items-center gap-3 font-mono text-xs text-secondary font-bold">
+                <span className="px-2.5 py-1 rounded-full bg-secondary/10 border border-secondary/20 uppercase">
+                  Creator {idx + 1} of {creatorsList.length}
+                </span>
+                <span className="text-on-surface text-base">{creator.name || creator.channelName}</span>
+              </div>
+            )}
+            <SingleCreatorDetailSection creator={creator} success={success} />
+          </div>
+        ))}
+      </div>
     </div>
   );
 };

@@ -11,7 +11,7 @@ const influencerSchema = new mongoose.Schema(
     followers: { type: String, default: '0' },
     followersCount: { type: Number, default: 0 },
     engagementRate: { type: Number, default: 0 },
-    influencerType: { type: String, enum: ['Nano', 'Micro', 'Macro'] },
+    matchScore: { type: Number, default: 90 },
     location: { type: String, default: 'Global' },
     verified: { type: Boolean, default: true },
     estimatedCpe: { type: String, default: '$0.10' },
@@ -41,6 +41,11 @@ const influencerSchema = new mongoose.Schema(
     productDomain: { type: String, default: '' },
     nicheConfidence: { type: Number, default: 0 },
     matchedKeywords: [{ type: String }],
+    // Public Contact Information
+    instagramUrl: { type: String, default: null },
+    instagramHandle: { type: String, default: null },
+    businessEmail: { type: String, default: null },
+
     dataSource: { type: String, default: 'youtube_api' },
     lastUpdated: { type: Date, default: Date.now },
 
