@@ -159,6 +159,59 @@ export const CompareInfluencers = () => {
     success('Comment sentiment analysis completed for compared influencers.');
   };
 
+  
+  
+const handleAnalyzeAuthenticity = async () => {
+  if (comparedCreators.length === 0) return;
+
+  setIsAnalyzingSentiment(true);
+
+  try {
+    const channelIds = comparedCreators
+      .map((creator) => creator.channelId || creator.platformId)
+      .filter(Boolean);
+
+    if (channelIds.length === 0) {
+      toastError('No YouTube channel IDs found.');
+      return;
+    }
+
+    const batchResult = await youtubeService.getBatchSentiment(channelIds);
+
+    const updatedCreators = comparedCreators.map((creator) => {
+      const channelId = creator.channelId || creator.platformId;
+      const result = batchResult[channelId];
+
+      if (!result || result.commentsDisabled) {
+        return {
+          ...creator,
+          authenticityError: 'Comments unavailable for analysis.',
+        };
+      }
+
+      return {
+        ...creator,
+        authenticityScore: result.authenticityScore,
+        sentiment: result.sentiment,
+        sentimentConfidence: result.sentimentConfidence,
+        positivePercentage: result.positivePercentage,
+        neutralPercentage: result.neutralPercentage,
+        negativePercentage: result.negativePercentage,
+        authenticityError: null,
+      };
+    });
+
+    setComparedCreators(updatedCreators);
+    success('Authenticity analysis completed.');
+  } catch (err) {
+    console.error('[Authenticity Analysis]', err);
+    toastError('Could not calculate authenticity. Please check the backend.');
+  } finally {
+    setIsAnalyzingSentiment(false);
+  }
+};
+
+
   const getCreatorKey = (creator) => {
     return creator._id || creator.id || creator.channelId || creator.platformId;
   };
@@ -441,6 +494,19 @@ export const CompareInfluencers = () => {
           >
             {isAnalyzingSentiment ? 'Analyzing sentiment...' : 'Analyze Comment Sentiment'}
           </Button>
+          
+<Button
+  variant="secondary"
+  icon={Sparkles}
+  onClick={handleAnalyzeAuthenticity}
+  disabled={isAnalyzingSentiment || comparedCreators.length === 0}
+>
+  {isAnalyzingSentiment
+    ? 'Analyzing authenticity...'
+    : 'Analyze Authenticity'}
+</Button>
+
+          
 
           <Button
             variant="primary"

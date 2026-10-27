@@ -1,9 +1,9 @@
 import os
 import sys
 
-user_site = os.path.expanduser(r'~\AppData\Roaming\Python\Python314\site-packages')
-if os.path.exists(user_site) and user_site not in sys.path:
-    sys.path.insert(0, user_site)
+#user_site = os.path.expanduser(r'~\AppData\Roaming\Python\Python314\site-packages')
+#if os.path.exists(user_site) and user_site not in sys.path:
+#    sys.path.insert(0, user_site)
 
 import joblib
 import pandas as pd
@@ -34,9 +34,8 @@ except Exception as e:
     print(f"Warning: engagement_model.joblib not loaded. Error: {e}")
 
 try:
-    best_model_path = os.path.join(BASE_DIR, 'best_model')
-    distilbert_pipe = pipeline('sentiment-analysis', model=best_model_path, tokenizer=best_model_path)
-    print(f"[OK] Loaded local DistilBERT sentiment pipeline from {best_model_path}")
+    distilbert_pipe = pipeline('sentiment-analysis', model="distilbert-base-uncased-finetuned-sst-2-english")
+    print("[OK] Loaded DistilBERT sentiment pipeline from HuggingFace Hub")
 except Exception as e:
     print(f"Warning: DistilBERT pipeline not loaded. Error: {e}")
 

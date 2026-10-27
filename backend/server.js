@@ -4,6 +4,7 @@ import cors from 'cors';
 import helmet from 'helmet';
 import morgan from 'morgan';
 import rateLimit from 'express-rate-limit';
+import calculateAuthenticity from "./authenticity.js";
 
 import { connectDB } from './src/config/db.js';
 import { emailService } from './src/services/emailService.js';
@@ -53,6 +54,29 @@ app.use('/api', limiter);
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 app.use(morgan('dev'));
+
+
+app.post('/api/authenticity', (req, res) => {
+  try {
+    const { comments } = req.body;
+
+    if (!Array.isArray(comments)) {
+      return res.status(400).json({
+        error: 'Please provide an array of comments.'
+      });
+    }
+
+    const result = calculateAuthenticity(comments);
+
+    res.json(result);
+  } catch (error) {
+    console.error('Authenticity error:', error);
+
+    res.status(500).json({
+      error: 'Authenticity calculation failed.'
+    });
+  }
+});
 
 // API Routes
 app.use('/api/v1', apiRouter);

@@ -1,3 +1,4 @@
+
 # Dependencies
 **/node_modules/
 node_modules/
@@ -5,23 +6,32 @@ node_modules/
 # Build outputs
 **/dist/
 dist/
+build/
 
-# Environment files
-**/.env
+# Environment files and secrets
 .env
-.env.local
-.env.*.local
+.env.*
+**/.env
+**/.env.*
+!.env.example
+!**/.env.example
 
 # Logs
 *.log
 npm-debug.log*
 
-# OS & Editor Files
+# OS and editor files
 .DS_Store
 Thumbs.db
 .vscode/
 .idea/
 
-# Uploads & Temporary Extracted Directories
+# Uploads and temporary directories
 backend/uploads/
 design_assets/
+
+# Python virtual environments and cache
+**/venv/
+**/.venv/
+**/__pycache__/
+*.pyc
