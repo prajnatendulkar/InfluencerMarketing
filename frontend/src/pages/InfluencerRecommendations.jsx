@@ -95,7 +95,7 @@ const PRODUCT_DOMAIN_OPTIONS = [
 export const InfluencerRecommendations = () => {
   const navigate = useNavigate();
   const location = useLocation();
-  const { success, error: toastError } = useToast();
+  const { success, warning: toastWarning, error: toastError } = useToast();
 
   const [hasSearched, setHasSearched] = useState(false);
   const [youtubeCreators, setYoutubeCreators] = useState([]);
@@ -116,6 +116,26 @@ export const InfluencerRecommendations = () => {
     const newDomain = e.target.value;
     setProductDomain(newDomain);
     setValidationError(null);
+    // Clear stale creator selections when product domain changes
+    if (selectedIds.length > 0) {
+      selectedIds.forEach((id) => {
+        influencerService.removeFromCompare(id).catch(() => {});
+      });
+      setSelectedIds([]);
+    }
+  };
+
+  const handleNicheChange = (e) => {
+    const newNiche = e.target.value;
+    setNiche(newNiche);
+    setValidationError(null);
+    // Requirement 5: Clear stale creator selections when niche/category changes
+    if (selectedIds.length > 0) {
+      selectedIds.forEach((id) => {
+        influencerService.removeFromCompare(id).catch(() => {});
+      });
+      setSelectedIds([]);
+    }
   };
 
 
@@ -245,6 +265,12 @@ export const InfluencerRecommendations = () => {
     setApiError(null);
     setValidationError(null);
     setNextPageToken(null);
+    if (selectedIds.length > 0) {
+      selectedIds.forEach((id) => {
+        influencerService.removeFromCompare(id).catch(() => {});
+      });
+      setSelectedIds([]);
+    }
   };
 
   const toggleSelect = async (creator) => {
@@ -258,10 +284,6 @@ export const InfluencerRecommendations = () => {
         }
       } catch (e) { }
     } else {
-      if (selectedIds.length >= 4) {
-        toastWarning('Maximum 4 creators can be selected for comparison.');
-        return;
-      }
       try {
         const savedDoc = await influencerService.addToCompare(creator);
         const savedId = savedDoc._id ? savedDoc._id.toString() : (savedDoc.id || creatorId);
@@ -279,17 +301,17 @@ export const InfluencerRecommendations = () => {
 
     if (selectedIds.length === 1) {
       const selectedId = selectedIds[0];
-      const selectedCreator = creators.find((c) => {
+      const selectedCreator = youtubeCreators.find((c) => {
         const cId = (c._id ? c._id.toString() : null) || c.id || c.channelId || c.platformId;
         return cId === selectedId || c.channelId === selectedId;
-      }) || creators[0];
+      }) || youtubeCreators[0];
 
       const targetId = selectedCreator?._id || selectedCreator?.id || selectedCreator?.channelId || selectedId;
       navigate(`/influencers/${targetId}`, { state: { creator: selectedCreator } });
       return;
     }
 
-    const selectedCreators = creators.filter((c) => {
+    const selectedCreators = youtubeCreators.filter((c) => {
       const cId = (c._id ? c._id.toString() : null) || c.id || c.channelId || c.platformId;
       return selectedIds.includes(cId) || selectedIds.includes(c.channelId);
     });
@@ -371,7 +393,7 @@ export const InfluencerRecommendations = () => {
           </div>
           <div>
             <label className="block text-xs font-mono text-on-surface-variant mb-1 uppercase font-semibold">Creator Niche</label>
-            <Select value={niche} onChange={(e) => setNiche(e.target.value)} options={CREATOR_NICHES_GROUPED} />
+            <Select value={niche} onChange={handleNicheChange} options={CREATOR_NICHES_GROUPED} />
           </div>
         </div>
         <div className="flex justify-end gap-3 pt-2 border-t border-outline/10">

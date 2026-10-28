@@ -3,6 +3,7 @@ import { NavLink } from 'react-router-dom';
 import {
   LayoutDashboard,
   Users,
+  GitCompare,
   PlusCircle,
   FileSpreadsheet,
   UserCheck,
@@ -13,6 +14,7 @@ export const Sidebar = ({ isOpen, onClose }) => {
   const navItems = [
     { label: 'Dashboard', path: '/dashboard', icon: LayoutDashboard },
     { label: 'AI Creators', path: '/recommendations', icon: Users, badge: 'AI' },
+    { label: 'Compare Creators', path: '/compare', icon: GitCompare },
     { label: 'Create Campaign', path: '/campaigns/new', icon: PlusCircle },
     { label: 'Campaign Report', path: '/reports/cmp_101', icon: FileSpreadsheet },
     { label: 'Brand Profile', path: '/profile', icon: UserCheck },
