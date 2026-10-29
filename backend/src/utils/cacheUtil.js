@@ -18,6 +18,11 @@ export const getCache = (key) => {
   return item.value;
 };
 
+export const getStaleCache = (key) => {
+  const item = cacheStore.get(key);
+  return item ? item.value : null;
+};
+
 /**
  * Store a value in cache with a TTL (in seconds).
  */

@@ -55,3 +55,6 @@ export const countryToRegion = (countryCode) => {
   const code = countryCode.toUpperCase().trim();
   return COUNTRY_TO_REGION[code] || 'Unknown';
 };
+
+export { REGION_TAXONOMY, resolveRegionTaxonomy } from '../config/taxonomyConfig.js';
+

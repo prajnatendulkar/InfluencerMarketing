@@ -42,10 +42,11 @@ export const youtubeService = {
   /**
    * Get YouTube channel videos with stats for Inspector Modal
    */
-  async getChannelVideos(channelId, maxResults = 10) {
+  async getChannelVideos(channelId, maxResults = 10, channelName = '') {
     try {
-      const response = await api.get(`/social/youtube/channel/${channelId}/videos`, {
-        params: { maxResults },
+      const idParam = channelId || 'search';
+      const response = await api.get(`/social/youtube/channel/${idParam}/videos`, {
+        params: { maxResults, channelName },
       });
       const data = response.data || response;
       return data.data || data || [];
@@ -105,12 +106,14 @@ export const youtubeService = {
     }
   },
 
-  async getRecommendations({ productDomain = '', niche = '', search = '', query = '', pageToken = '' } = {}) {
+  async getRecommendations({ productDomain = '', niche = '', creatorLocation = '', region = '', search = '', query = '', pageToken = '' } = {}) {
     try {
       const response = await api.get('/social/youtube/recommendations', {
         params: {
           productDomain: productDomain === 'All Domains' ? '' : productDomain,
           niche: niche === 'All Niches' ? '' : niche,
+          creatorLocation: creatorLocation === 'Any Location' ? '' : creatorLocation,
+          region: region || (creatorLocation === 'Any Location' ? '' : creatorLocation),
           search: search || query,
           pageToken,
         },

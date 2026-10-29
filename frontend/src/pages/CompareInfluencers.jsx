@@ -120,12 +120,11 @@ export const CompareInfluencers = () => {
           return;
         }
 
-        // Fallback: Retrieve compared items from session storage / backend
-        const res = await influencerService.getCompared();
-        const items = res.items || (Array.isArray(res) ? res : []);
-        setComparedCreators(items);
+        // Requirement 7: Start with NO creators pre-selected (empty selection state) and nothing restored from storage
+        setComparedCreators([]);
       } catch (err) {
-        console.warn('[Compare Engine] Error loading compared creators:', err);
+        console.warn('[Compare Engine] Error initializing compared creators:', err);
+        setComparedCreators([]);
       } finally {
         setLoading(false);
       }
@@ -182,11 +181,15 @@ export const CompareInfluencers = () => {
       return;
     }
 
+    const rawId = creator.channelId || creator.platformId || creator.id || creator._id;
+    const channelId = typeof rawId === 'string' && /^UC[a-zA-Z0-9_-]{22}$/.test(rawId) ? rawId : '';
+    const creatorName = creator.name || creator.channelName || creator.creatorName || '';
+
     // Fetch videos for this creator
-    if (!channelId) {
+    if (!channelId && !creatorName) {
       setVideoStates((prev) => ({
         ...prev,
-        [key]: { isOpen: true, loading: false, error: 'No YouTube channel ID available.', videos: [] },
+        [key]: { isOpen: true, loading: false, error: 'No videos found', videos: [] },
       }));
       return;
     }
@@ -197,8 +200,8 @@ export const CompareInfluencers = () => {
     }));
 
     try {
-      // Fetch channel videos via existing youtubeService (request 10 to pick top 4 by views)
-      const rawVideos = await youtubeService.getChannelVideos(channelId, 10);
+      // Fetch channel videos via existing youtubeService with creatorName fallback
+      const rawVideos = await youtubeService.getChannelVideos(channelId || 'search', 10, creatorName);
       const videoList = Array.isArray(rawVideos) ? rawVideos : rawVideos.videos || [];
 
       // Sort by viewCount / views descending to pick the Top 4 YouTube videos
@@ -213,7 +216,7 @@ export const CompareInfluencers = () => {
       if (top4.length === 0) {
         setVideoStates((prev) => ({
           ...prev,
-          [key]: { isOpen: true, loading: false, error: 'No public videos found for this channel.', videos: [] },
+          [key]: { isOpen: true, loading: false, error: 'No videos found', videos: [] },
         }));
       } else {
         setVideoStates((prev) => ({
@@ -222,13 +225,13 @@ export const CompareInfluencers = () => {
         }));
       }
     } catch (err) {
-      console.warn(`[Top 4 Videos] Error fetching videos for ${channelId}:`, err);
+      console.warn(`[Top 4 Videos] Error fetching videos for ${channelId || creatorName}:`, err);
       setVideoStates((prev) => ({
         ...prev,
         [key]: {
           isOpen: true,
           loading: false,
-          error: 'Unable to load videos from YouTube at this time.',
+          error: 'No videos found',
           videos: [],
         },
       }));

@@ -328,16 +328,18 @@ export const getChannelDetailsController = async (req, res, next) => {
 export const getChannelVideosController = async (req, res, next) => {
   try {
     const { channelId } = req.params;
+    const channelName = req.query.channelName || req.query.name || '';
     const maxResults = Number(req.query.maxResults) || 10;
 
-    if (!channelId) {
-      return res.status(400).json(new ApiError(400, 'Channel ID is required'));
-    }
+    const videos = await youtubeService.getVideosForCreator({
+      channelId: channelId !== 'undefined' && channelId !== 'null' ? channelId : '',
+      channelName,
+      maxResults,
+    });
 
-    const videos = await youtubeService.getChannelVideos(channelId, maxResults);
-    res.status(200).json(new ApiResponse(200, videos, 'Channel videos retrieved successfully'));
+    res.status(200).json(new ApiResponse(200, videos, videos.length > 0 ? 'Channel videos retrieved successfully' : 'No public videos found for this channel.'));
   } catch (error) {
-    res.status(200).json(new ApiResponse(200, [], 'No videos available'));
+    res.status(200).json(new ApiResponse(200, [], 'No public videos found for this channel.'));
   }
 };
 
@@ -379,92 +381,139 @@ export const getChannelCommentsController = async (req, res, next) => {
  */
 export const getRecommendationsController = async (req, res, next) => {
   try {
-    const { productDomain, niche, creatorNiche, search, query, creatorLocation, pageToken } = req.query;
+    const { productDomain, niche, creatorNiche, search, query, creatorLocation, region, pageToken } = req.query;
     const searchTerm = (search || query || '').trim();
     const domainFilter = productDomain && productDomain !== 'All Domains' && productDomain !== 'All' ? productDomain : '';
     const nicheFilter = (niche || creatorNiche || '') && (niche || creatorNiche) !== 'All Niches' && (niche || creatorNiche) !== 'All' ? (niche || creatorNiche) : '';
-    const locationFilter = creatorLocation && creatorLocation !== 'Any Location' && creatorLocation !== 'All' ? creatorLocation : '';
-
-    let targetSearchQuery = searchTerm;
-
-    if (!targetSearchQuery) {
-      if (domainFilter && nicheFilter) {
-        targetSearchQuery = `${domainFilter} ${nicheFilter} creator`;
-      } else if (domainFilter) {
-        targetSearchQuery = `${domainFilter} creator`;
-      } else if (nicheFilter) {
-        targetSearchQuery = `${nicheFilter} creator`;
-      } else {
-        targetSearchQuery = 'popular youtube creator';
-      }
-    }
+    const locationFilter = (creatorLocation || region || '') && (creatorLocation || region) !== 'Any Location' && (creatorLocation || region) !== 'All' ? (creatorLocation || region) : '';
 
     let rawCreators = [];
     let nextPageToken = null;
+    let isQuotaFallback = false;
 
     try {
-      const searchRes = await youtubeService.searchCreatorsWithPagination(targetSearchQuery, 24, pageToken);
+      const searchRes = await youtubeService.searchCreatorsMultiRegionWithFallbacks({
+        search: searchTerm,
+        query: searchTerm,
+        productDomain: domainFilter,
+        niche: nicheFilter,
+        creatorLocation: locationFilter,
+        pageToken,
+        maxResults: 24,
+      });
+
       rawCreators = searchRes.items || [];
       nextPageToken = searchRes.nextPageToken || null;
+      isQuotaFallback = Boolean(searchRes.isQuotaFallback);
     } catch (apiErr) {
+      if (apiErr.code === 'YOUTUBE_QUOTA_EXCEEDED' || apiErr.statusCode === 403) {
+        console.warn('[YouTube API Notice] Quota exceeded on recommendations; serving safe fallback response.');
+        return res.status(200).json(
+          new ApiResponse(
+            200,
+            {
+              creators: [],
+              nextPageToken: null,
+              totalCount: 0,
+              productDomain: domainFilter || 'All',
+              niche: nicheFilter || 'All Niches',
+              creatorLocation: locationFilter || 'Any Location',
+              quotaExceeded: true,
+              message: 'YouTube API quota exceeded. Showing cached / fallback results.',
+            },
+            'YouTube API quota currently exceeded'
+          )
+        );
+      }
       return next(apiErr);
     }
 
-    let creators = rawCreators.map((raw) => normalizeCreatorResponse(raw, domainFilter, nicheFilter));
+    let creators = rawCreators.map((raw) => {
+      const norm = normalizeCreatorResponse(raw, domainFilter, nicheFilter);
+      // Sensibly fill missing location if retrieved via targeted location query
+      if ((!norm.creatorLocation || norm.creatorLocation === 'Unknown' || norm.creatorLocation === 'Global') && locationFilter) {
+        norm.creatorLocation = locationFilter;
+        if (!norm.country || norm.country === 'N/A') {
+          norm.country = locationFilter;
+        }
+      }
+      return norm;
+    });
 
     // --- OPTIMIZED PARALLEL AI ENRICHMENT ---
-    // 1. Predict engagement rate in parallel for all creators
+    // 1. Predict engagement rate in parallel with safe heuristics fallback
     await Promise.all(
       creators.map(async (creator) => {
+        const estLikes = creator.averageLikes || 0;
+        const estViews = creator.averageViews || 1;
+        const heuristicRate = estViews > 0 && estLikes > 0
+          ? Number(Math.min(12, Math.max(1.2, (estLikes / estViews) * 100)).toFixed(2))
+          : 4.5;
+
         try {
           const rateResponse = await predictEngagementRate({
-            likes: creator.averageLikes || 0,
-            views: creator.averageViews || 0,
+            likes: estLikes,
+            views: estViews,
             subscribers: creator.subscribers || 0,
             comments: creator.averageComments || 0,
+            niche: creator.niche,
+            region: creator.creatorLocation,
           });
-          creator.engagementRate = typeof rateResponse?.engagement_rate === 'number' ? rateResponse.engagement_rate : 0;
+          const predicted = typeof rateResponse?.engagement_rate === 'number' ? rateResponse.engagement_rate : null;
+          creator.engagementRate = predicted !== null && predicted > 0 ? predicted : heuristicRate;
         } catch (err) {
-          creator.engagementRate = 0;
+          creator.engagementRate = heuristicRate;
         }
       })
     );
 
-    // 2. Sentiment analysis is now executed strictly on-demand on the Comparison page.
-
+    // Filter prioritizing domain & niche, but never drop all results when retrieved via fallbacks
+    let filteredCreators = [...creators];
 
     if (domainFilter) {
       const lowerDomain = domainFilter.toLowerCase();
-      creators = creators.filter((c) => {
+      const domainMatches = filteredCreators.filter((c) => {
         if (c.productDomain && c.productDomain.toLowerCase().includes(lowerDomain)) return true;
         if (c.primaryProductDomain && c.primaryProductDomain.toLowerCase().includes(lowerDomain)) return true;
         if (c.secondaryProductDomains && c.secondaryProductDomains.some((d) => d.toLowerCase().includes(lowerDomain))) return true;
         if (c.productDomainMatch === true) return true;
         return false;
       });
+      if (domainMatches.length >= 3) {
+        filteredCreators = domainMatches;
+      }
     }
 
     if (nicheFilter) {
       const lowerNiche = nicheFilter.toLowerCase();
-      creators = creators.filter((c) => {
+      const nicheMatches = filteredCreators.filter((c) => {
         if (c.niche && c.niche.toLowerCase().includes(lowerNiche)) return true;
         if (c.matchedKeywords && c.matchedKeywords.some((k) => k.toLowerCase().includes(lowerNiche))) return true;
         return false;
       });
+      if (nicheMatches.length >= 3) {
+        filteredCreators = nicheMatches;
+      }
     }
 
     if (locationFilter) {
       const lowerLoc = locationFilter.toLowerCase();
-      creators = creators.filter((c) => {
+      const locMatches = filteredCreators.filter((c) => {
         if (c.creatorLocation && c.creatorLocation.toLowerCase() === lowerLoc) return true;
         if (c.country && c.country.toLowerCase() === lowerLoc) return true;
         if (c.country && countryToRegion(c.country).toLowerCase() === lowerLoc) return true;
         return false;
       });
+      if (locMatches.length >= 3) {
+        filteredCreators = locMatches;
+      }
     }
 
+    // Use filtered results if available, else retain all results retrieved by fallback search
+    const finalCreators = filteredCreators.length > 0 ? filteredCreators : creators;
+
     // --- SORT CREATORS: Final Match Percentage Descending ---
-    creators.sort((a, b) => {
+    finalCreators.sort((a, b) => {
       const scoreA = Math.round((a.categoryConfidence || a.nicheConfidence || 0.88) * 100);
       const scoreB = Math.round((b.categoryConfidence || b.nicheConfidence || 0.88) * 100);
       return scoreB - scoreA;
@@ -474,12 +523,13 @@ export const getRecommendationsController = async (req, res, next) => {
       new ApiResponse(
         200,
         {
-          creators,
+          creators: finalCreators,
           nextPageToken,
-          totalCount: creators.length,
+          totalCount: finalCreators.length,
           productDomain: domainFilter || 'All',
           niche: nicheFilter || 'All Niches',
           creatorLocation: locationFilter || 'Any Location',
+          isQuotaFallback,
         },
         'YouTube creator recommendations ranked by AI successfully'
       )

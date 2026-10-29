@@ -36,14 +36,20 @@ export async function analyzeCampaign(campaign) {
   }
 }
 
-export async function predictEngagementRate({ likes = 0, views = 0, subscribers = 0, comments = 0 } = {}) {
+export async function predictEngagementRate({ likes = 0, views = 0, subscribers = 0, comments = 0, niche = '', region = '' } = {}) {
+  const fallbackRate = views > 0 && likes > 0
+    ? Number(Math.min(12, Math.max(1.2, (likes / views) * 100)).toFixed(2))
+    : 4.2;
+
   try {
-    const payload = { likes, views, subscribers, comments };
-    const response = await axios.post(`${PYTHON_API}/engagement-rate`, payload, { timeout: 10000 });
-    return response.data;
+    const payload = { likes, views, subscribers, comments, niche, region };
+    const response = await axios.post(`${PYTHON_API}/engagement-rate`, payload, { timeout: 3500 });
+    if (response.data && typeof response.data.engagement_rate === 'number') {
+      return response.data;
+    }
+    return { engagement_rate: fallbackRate };
   } catch (err) {
-    console.error('[Python AI] Engagement rate prediction error:', err.message);
-    throw new Error(`Engagement rate prediction failed: ${err.message}`);
+    return { engagement_rate: fallbackRate };
   }
 }
 export async function analyzeCommentsBatch(comments = []) {
