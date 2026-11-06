@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { Button } from '../components/common/Button';
 import { RadarChartCard } from '../components/charts/RadarChartCard';
+
 import { MatchScorePill } from '../components/common/MatchScorePill';
 import { Avatar } from '../components/common/Avatar';
 import { Badge } from '../components/common/Badge';
@@ -43,6 +44,17 @@ export const CompareInfluencers = () => {
 
   // Modal state for adding creators
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const [allCampaigns, setAllCampaigns] = useState([]);
+  const [campaignsLoading, setCampaignsLoading] = useState(true);
+  const [selectedCampaignId, setSelectedCampaignId] = useState('');
+
+  // Open add modal when URL has ?add=true (used by detail page shortcut)
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    if (params.get('add') === 'true') {
+      setIsAddModalOpen(true);
+    }
+  }, [location.search]);
   const [modalSearch, setModalSearch] = useState('');
   const [modalSearchResults, setModalSearchResults] = useState([]);
   const [isSearchingModal, setIsSearchingModal] = useState(false);
@@ -92,6 +104,30 @@ export const CompareInfluencers = () => {
   }, [comparedCreators, getCreatorKey]);
 
   // Load creators from router state, campaignId, or comparison store
+  // Report generation state
+
+
+
+
+  const generateReport = async () => {
+    if (!activeCampaign) {
+      toastWarning('No campaign associated with this comparison. Please select or create a campaign first.');
+      return;
+    }
+    setIsReportLoading(true);
+    setReportError(null);
+    try {
+      // All required data is already loaded in activeCampaign and comparedCreators
+      setReport({ campaign: activeCampaign, creators: comparedCreators });
+      success('Report generated successfully');
+    } catch (err) {
+      console.error(err);
+      setReportError(err.message || 'Failed to generate report');
+      toastError('Report generation failed');
+    } finally {
+      setIsReportLoading(false);
+    }
+  };
   useEffect(() => {
     const fetchComparedData = async () => {
       setLoading(true);
@@ -159,7 +195,7 @@ export const CompareInfluencers = () => {
   // Toggle Top 4 Videos for a specific creator independently
   const handleToggleVideos = async (creator) => {
     const key = getCreatorKey(creator);
-    const channelId = creator.channelId || creator.platformId || creator.id || creator._id;
+
 
     const current = videoStates[key] || { isOpen: false, loading: false, error: null, videos: [] };
 

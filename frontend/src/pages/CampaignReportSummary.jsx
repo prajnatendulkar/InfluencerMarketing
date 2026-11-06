@@ -1,6 +1,21 @@
-import { useState, useEffect } from 'react';
-import { useParams, Link } from 'react-router-dom';
-import { Download, TrendingUp, Award, Eye, DollarSign, ArrowLeft, AlertCircle, RefreshCw, ShieldAlert, Instagram, Mail, ExternalLink, Copy, Check } from 'lucide-react';
+import { useState, useEffect, useRef } from 'react';
+import { useParams, Link, useNavigate } from 'react-router-dom';
+import {
+  Download,
+  TrendingUp,
+  Award,
+  Eye,
+  DollarSign,
+  ArrowLeft,
+  AlertCircle,
+  RefreshCw,
+  ShieldAlert,
+  Instagram,
+  Mail,
+  ExternalLink,
+  Copy,
+  Check,
+} from 'lucide-react';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { Button } from '../components/common/Button';
@@ -15,7 +30,16 @@ import { useToast } from '../contexts/ToastContext';
 
 export const CampaignReportSummary = () => {
   const { id } = useParams();
+  const navigate = useNavigate();
   const { success, error: toastError } = useToast();
+
+  // Campaign list / selector state
+  const [allCampaigns, setAllCampaigns] = useState([]);
+  const [campaignsLoading, setCampaignsLoading] = useState(true);
+  const [campaignListError, setCampaignListError] = useState(null);
+  const [selectedId, setSelectedId] = useState(id);
+
+  // Report state
   const [campaign, setCampaign] = useState(null);
   const [creators, setCreators] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -24,21 +48,50 @@ export const CampaignReportSummary = () => {
   const [isUnauthorized, setIsUnauthorized] = useState(false);
   const [copiedEmail, setCopiedEmail] = useState(null);
 
-  const handleCopyEmail = (email) => {
-    if (!email) return;
-    navigator.clipboard.writeText(email);
-    setCopiedEmail(email);
-    success('Business email copied to clipboard!');
-    setTimeout(() => setCopiedEmail(null), 2000);
+  // Guards against out-of-order responses when switching campaigns quickly
+  const requestCounter = useRef(0);
+
+  // Fetch all campaigns for the user
+  const fetchAllCampaigns = async () => {
+    setCampaignsLoading(true);
+    setCampaignListError(null);
+    try {
+      const list = await campaignService.getCampaigns();
+      setAllCampaigns(list || []);
+      // If there is no id in the URL, preselect the first campaign
+      if (!id && list && list.length > 0) {
+        const firstId = list[0]._id || list[0].id;
+        setSelectedId(firstId);
+        navigate(`/reports/${firstId}`, { replace: true });
+      }
+    } catch (e) {
+      console.warn('Failed to load campaigns list', e);
+      setCampaignListError('Failed to load campaigns.');
+    } finally {
+      setCampaignsLoading(false);
+    }
   };
 
+  // Keep selectedId in sync with the URL
+  useEffect(() => {
+    setSelectedId(id);
+  }, [id]);
+
+  // Load campaigns once
+  useEffect(() => {
+    fetchAllCampaigns();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const fetchReport = async () => {
+    const requestId = ++requestCounter.current;
+
     setIsLoading(true);
     setIsError(false);
     setIsUnauthorized(false);
     setErrorMessage(null);
 
-    if (!id || id === 'undefined' || id === 'null') {
+    if (!selectedId || selectedId === 'undefined' || selectedId === 'null') {
       setIsError(true);
       setErrorMessage('Invalid campaign report ID.');
       setIsLoading(false);
@@ -46,19 +99,22 @@ export const CampaignReportSummary = () => {
     }
 
     try {
-      const cmp = await campaignService.getCampaignById(id);
+      const cmp = await campaignService.getCampaignById(selectedId);
+      if (requestId !== requestCounter.current) return; // stale response
+
       if (!cmp) {
         setIsError(true);
         setErrorMessage('Campaign not found. The campaign may have been moved or removed.');
       } else {
         setCampaign(cmp);
-        // Requirement 11 & 12: Retrieve selected campaign creators directly from campaign references
-        const campaignCreators = cmp.selectedCreators && cmp.selectedCreators.length > 0
-          ? cmp.selectedCreators
-          : (cmp.creatorSnapshots || []);
+        const campaignCreators =
+          cmp.selectedCreators && cmp.selectedCreators.length > 0
+            ? cmp.selectedCreators
+            : cmp.creatorSnapshots || [];
         setCreators(campaignCreators);
       }
     } catch (err) {
+      if (requestId !== requestCounter.current) return;
       console.error('[CampaignReportSummary Log] Fetch error:', err);
       setIsError(true);
       if (err.statusCode === 403 || (err.message && err.message.toLowerCase().includes('permission'))) {
@@ -69,13 +125,29 @@ export const CampaignReportSummary = () => {
       }
       toastError(err.message || 'Failed to load campaign report data');
     } finally {
-      setIsLoading(false);
+      if (requestId === requestCounter.current) setIsLoading(false);
     }
   };
 
+  // Load report whenever selectedId changes
   useEffect(() => {
     fetchReport();
-  }, [id]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedId]);
+
+  const handleCampaignChange = (e) => {
+    const newId = e.target.value;
+    setSelectedId(newId);
+    navigate(`/reports/${newId}`);
+  };
+
+  const handleCopyEmail = (email) => {
+    if (!email) return;
+    navigator.clipboard.writeText(email);
+    setCopiedEmail(email);
+    success('Business email copied to clipboard!');
+    setTimeout(() => setCopiedEmail(null), 2000);
+  };
 
   if (isLoading) {
     return (
@@ -89,15 +161,18 @@ export const CampaignReportSummary = () => {
   if (isUnauthorized) {
     return (
       <div className="space-y-6">
-        <Link to="/dashboard" className="inline-flex items-center gap-2 text-xs font-mono text-on-surface-variant hover:text-primary transition-colors">
+        <Link
+          to="/dashboard"
+          className="inline-flex items-center gap-2 text-xs font-mono text-on-surface-variant hover:text-primary transition-colors"
+        >
           <ArrowLeft className="w-4 h-4" /> Back to Dashboard
         </Link>
         <EmptyState
           icon={ShieldAlert}
           title="Access Denied"
-          description={errorMessage || "You do not have permission to view this campaign report."}
+          description={errorMessage || 'You do not have permission to view this campaign report.'}
           actionLabel="Back to Dashboard"
-          onAction={() => window.location.href = '/dashboard'}
+          onAction={() => navigate('/dashboard')}
         />
       </div>
     );
@@ -106,13 +181,19 @@ export const CampaignReportSummary = () => {
   if (isError || !campaign) {
     return (
       <div className="space-y-6">
-        <Link to="/dashboard" className="inline-flex items-center gap-2 text-xs font-mono text-on-surface-variant hover:text-primary transition-colors">
+        <Link
+          to="/dashboard"
+          className="inline-flex items-center gap-2 text-xs font-mono text-on-surface-variant hover:text-primary transition-colors"
+        >
           <ArrowLeft className="w-4 h-4" /> Back to Dashboard
         </Link>
         <EmptyState
           icon={AlertCircle}
           title="Campaign Report Unavailable"
-          description={errorMessage || "We couldn't retrieve the requested campaign report. The campaign may have been moved or removed."}
+          description={
+            errorMessage ||
+            "We couldn't retrieve the requested campaign report. The campaign may have been moved or removed."
+          }
           actionLabel="Retry Loading"
           onAction={fetchReport}
         />
@@ -126,10 +207,19 @@ export const CampaignReportSummary = () => {
       accessor: 'name',
       cell: (row) => (
         <div className="flex items-center gap-3">
-          <Avatar src={row.avatar || row.thumbnail} name={row.name || row.creatorName || row.channelName} size="sm" verified />
+          <Avatar
+            src={row.avatar || row.thumbnail}
+            name={row.name || row.creatorName || row.channelName}
+            size="sm"
+            verified
+          />
           <div>
-            <span className="font-bold text-on-surface">{row.name || row.creatorName || row.channelName}</span>
-            <p className="text-[10px] font-mono text-on-surface-variant">{row.handle || `@${row.channelId}`}</p>
+            <span className="font-bold text-on-surface">
+              {row.name || row.creatorName || row.channelName}
+            </span>
+            <p className="text-[10px] font-mono text-on-surface-variant">
+              {row.handle || `@${row.channelId}`}
+            </p>
           </div>
         </div>
       ),
@@ -137,13 +227,21 @@ export const CampaignReportSummary = () => {
     {
       header: 'Platform',
       accessor: 'platform',
-      cell: (row) => <Badge variant="secondary" size="sm">{row.platform || 'YouTube'}</Badge>,
+      cell: (row) => (
+        <Badge variant="secondary" size="sm">
+          {row.platform || 'YouTube'}
+        </Badge>
+      ),
     },
     {
       header: 'Subscribers / Reach',
       cell: (row) => (
         <span className="font-mono font-semibold text-on-surface">
-          {row.subscribers ? (row.subscribers >= 1000000 ? `${(row.subscribers / 1000000).toFixed(1)}M` : `${(row.subscribers / 1000).toFixed(1)}K`) : (row.followers || 'N/A')}
+          {row.subscribers
+            ? row.subscribers >= 1000000
+              ? `${(row.subscribers / 1000000).toFixed(1)}M`
+              : `${(row.subscribers / 1000).toFixed(1)}K`
+            : row.followers || 'N/A'}
         </span>
       ),
     },
@@ -151,7 +249,7 @@ export const CampaignReportSummary = () => {
       header: 'Engagement Rate',
       cell: (row) => (
         <span className="font-mono font-semibold text-tertiary">
-          {typeof row.engagementRate === 'number' ? `${row.engagementRate}%` : (row.engagementRate || '4.5%')}
+          {typeof row.engagementRate === 'number' ? `${row.engagementRate}%` : row.engagementRate || '4.5%'}
         </span>
       ),
     },
@@ -264,7 +362,7 @@ export const CampaignReportSummary = () => {
         c.handle || `@${c.channelId}`,
         c.platform || 'YouTube',
         c.followers || c.subscribers || 'N/A',
-        typeof c.engagementRate === 'number' ? `${c.engagementRate}%` : (c.engagementRate || '4.5%'),
+        typeof c.engagementRate === 'number' ? `${c.engagementRate}%` : c.engagementRate || '4.5%',
         '98.5%',
         '$2,000',
         '5.8x',
@@ -273,7 +371,10 @@ export const CampaignReportSummary = () => {
       autoTable(doc, {
         startY: y + 4,
         head: [['Creator Name', 'Handle', 'Platform', 'Followers', 'Engagement', 'Authenticity', 'Est. Rate', 'ROI']],
-        body: influencerRows.length > 0 ? influencerRows : [['No selected creators persisted', '-', '-', '-', '-', '-', '-', '-']],
+        body:
+          influencerRows.length > 0
+            ? influencerRows
+            : [['No selected creators persisted', '-', '-', '-', '-', '-', '-', '-']],
         theme: 'grid',
         headStyles: { fillColor: [15, 23, 42], textColor: 255, fontStyle: 'bold' },
         styles: { fontSize: 8.5 },
@@ -289,20 +390,18 @@ export const CampaignReportSummary = () => {
 
       const contactRows = (creators || []).map((c) => {
         const instagram = c.instagramHandle || c.instagramUrl || 'Not available';
-        const dm = (c.instagramHandle || c.instagramUrl) ? 'Open Instagram DM' : 'Not available';
+        const dm = c.instagramHandle || c.instagramUrl ? 'Open Instagram DM' : 'Not available';
         const email = c.businessEmail || 'Not available';
-        return [
-          c.name || c.creatorName || c.channelName,
-          instagram,
-          dm,
-          email
-        ];
+        return [c.name || c.creatorName || c.channelName, instagram, dm, email];
       });
 
       autoTable(doc, {
         startY: y + 4,
         head: [['Creator Name', 'Instagram', 'Instagram DM', 'Business Email']],
-        body: contactRows.length > 0 ? contactRows : [['No creator contact information available', 'Not available', 'Not available', 'Not available']],
+        body:
+          contactRows.length > 0
+            ? contactRows
+            : [['No creator contact information available', 'Not available', 'Not available', 'Not available']],
         theme: 'grid',
         headStyles: { fillColor: [79, 70, 229], textColor: 255, fontStyle: 'bold' },
         styles: { fontSize: 8.5 },
@@ -314,7 +413,9 @@ export const CampaignReportSummary = () => {
         doc.setPage(i);
         doc.setFontSize(8);
         doc.setTextColor(148, 163, 184);
-        doc.text(`InfluxAI Analytics Platform • Page ${i} of ${totalPages}`, pageWidth / 2, 288, { align: 'center' });
+        doc.text(`InfluxAI Analytics Platform • Page ${i} of ${totalPages}`, pageWidth / 2, 288, {
+          align: 'center',
+        });
       }
 
       doc.save(`${(campaign.name || 'Campaign').replace(/[^a-zA-Z0-9]/g, '_')}_Report.pdf`);
@@ -330,25 +431,43 @@ export const CampaignReportSummary = () => {
       {/* Top Header */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
-          <Link to="/dashboard" className="inline-flex items-center gap-2 text-xs font-mono text-on-surface-variant hover:text-primary transition-colors mb-2">
+          <Link
+            to="/dashboard"
+            className="inline-flex items-center gap-2 text-xs font-mono text-on-surface-variant hover:text-primary transition-colors mb-2"
+          >
             <ArrowLeft className="w-4 h-4" /> Back to Dashboard
           </Link>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             <h1 className="text-2xl sm:text-3xl font-bold text-on-surface">{campaign.name}</h1>
             <Badge variant="tertiary">{campaign.status}</Badge>
-            {campaign.productDomain && (
-              <Badge variant="primary">{campaign.productDomain}</Badge>
-            )}
-            {campaign.creatorNiche && (
-              <Badge variant="secondary">{campaign.creatorNiche}</Badge>
-            )}
+            {campaign.productDomain && <Badge variant="primary">{campaign.productDomain}</Badge>}
+            {campaign.creatorNiche && <Badge variant="secondary">{campaign.creatorNiche}</Badge>}
           </div>
           <p className="text-xs text-on-surface-variant font-mono mt-0.5">
-            Report ID: <span className="text-primary font-semibold">{campaign._id || campaign.id}</span> • Objective: {campaign.objective}
+            Report ID: <span className="text-primary font-semibold">{campaign._id || campaign.id}</span> •
+            Objective: {campaign.objective}
           </p>
         </div>
 
         <div className="flex items-center gap-3">
+          <select
+            value={selectedId || ''}
+            onChange={handleCampaignChange}
+            className="border rounded-md p-1 text-sm"
+            disabled={campaignsLoading}
+          >
+            {campaignsLoading ? (
+              <option>Loading campaigns...</option>
+            ) : campaignListError ? (
+              <option>{campaignListError}</option>
+            ) : (
+              allCampaigns.map((c) => (
+                <option key={c._id || c.id} value={c._id || c.id}>
+                  {c.name || `Campaign ${c._id || c.id}`}
+                </option>
+              ))
+            )}
+          </select>
           <Button variant="primary" icon={Download} onClick={handleDownloadReport}>
             Download Report (PDF)
           </Button>
@@ -463,20 +582,30 @@ export const CampaignReportSummary = () => {
               const name = c.name || c.creatorName || c.channelName || `Creator ${index + 1}`;
               const handle = c.handle || `@${c.channelId}`;
               const avatar = c.avatar || c.thumbnail;
-              
-              // Instagram fields
-              const instagramUrl = c.instagramUrl || (c.instagramHandle ? `https://instagram.com/${c.instagramHandle.replace('@', '')}` : null);
-              const instagramDisplay = c.instagramHandle || (c.instagramUrl ? `@${c.instagramUrl.replace(/\/$/, '').split('/').pop()}` : null);
-              
-              // Extract clean handle string without @ if available
-              const rawHandle = c.instagramHandle ? c.instagramHandle.replace('@', '').trim() : (c.instagramUrl ? c.instagramUrl.replace(/\/$/, '').split('/').pop() : null);
-              const dmUrl = rawHandle ? `https://www.instagram.com/direct/inbox/` : null;
 
-              // Business Email
+              // Instagram fields
+              const instagramUrl =
+                c.instagramUrl ||
+                (c.instagramHandle ? `https://instagram.com/${c.instagramHandle.replace('@', '')}` : null);
+              const instagramDisplay =
+                c.instagramHandle ||
+                (c.instagramUrl ? `@${c.instagramUrl.replace(/\/$/, '').split('/').pop()}` : null);
+
+              // Clean handle (no @)
+              const rawHandle = c.instagramHandle
+                ? c.instagramHandle.replace('@', '').trim()
+                : c.instagramUrl
+                  ? c.instagramUrl.replace(/\/$/, '').split('/').pop()
+                  : null;
+              const dmUrl = rawHandle ? `https://ig.me/m/${rawHandle}` : null;
+
               const email = c.businessEmail || null;
 
               return (
-                <div key={c.channelId || c._id || index} className="glass-card rounded-2xl p-5 border border-outline/20 space-y-4 flex flex-col justify-between hover:border-primary/40 transition-colors">
+                <div
+                  key={c.channelId || c._id || index}
+                  className="glass-card rounded-2xl p-5 border border-outline/20 space-y-4 flex flex-col justify-between hover:border-primary/40 transition-colors"
+                >
                   <div className="space-y-3">
                     {/* Header: Avatar + Creator Info */}
                     <div className="flex items-center gap-3">
@@ -541,7 +670,12 @@ export const CampaignReportSummary = () => {
                         </span>
                         {email ? (
                           <div className="flex items-center justify-between gap-2 pt-0.5">
-                            <span className="font-semibold text-on-surface truncate max-w-[140px]" title={email}>{email}</span>
+                            <span
+                              className="font-semibold text-on-surface truncate max-w-[140px]"
+                              title={email}
+                            >
+                              {email}
+                            </span>
                             <button
                               type="button"
                               onClick={() => handleCopyEmail(email)}
